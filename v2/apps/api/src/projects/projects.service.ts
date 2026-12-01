@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { Prisma, ProjectStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ActivityLogService } from '../common/services/activity-log.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateEvaluationDto } from './dto/create-evaluation.dto';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { QueryProjectsDto } from './dto/query-projects.dto';
@@ -41,7 +43,11 @@ const PROJECT_DETAIL_INCLUDE = {
 
 @Injectable()
 export class ProjectsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly activityLog: ActivityLogService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async create(dto: CreateProjectDto, actor: Actor) {
     const [team, challenge] = await Promise.all([
@@ -92,7 +98,7 @@ export class ProjectsService {
       );
     }
 
-    return this.prisma.project.create({
+    const project = await this.prisma.project.create({
       data: {
         name: dto.name,
         description: dto.description,
@@ -107,6 +113,15 @@ export class ProjectsService {
       },
       include: PROJECT_DETAIL_INCLUDE,
     });
+
+    await this.activityLog.log(
+      'project_created',
+      `Projet "${project.name}" soumis pour le hackathon #${dto.hackathonId}`,
+      { userId: actor.id },
+      { projectId: project.id, teamId: dto.teamId },
+    );
+
+    return project;
   }
 
   async findAll(query: QueryProjectsDto) {
@@ -185,21 +200,41 @@ export class ProjectsService {
     await this.prisma.project.delete({ where: { id } });
   }
 
-  async updateStatus(id: number, status: ProjectStatus) {
+  async updateStatus(id: number, status: ProjectStatus, actorId?: number) {
     const project = await this.prisma.project.findUnique({
       where: { id },
-      select: { id: true },
+      select: {
+        id: true,
+        name: true,
+        team: { select: { leaderId: true } },
+      },
     });
 
     if (!project) {
       throw new NotFoundException('Projet introuvable');
     }
 
-    return this.prisma.project.update({
+    const updated = await this.prisma.project.update({
       where: { id },
       data: { status },
       include: PROJECT_DETAIL_INCLUDE,
     });
+
+    await this.activityLog.log(
+      'project_status_changed',
+      `Statut du projet "${project.name}" : ${status}`,
+      { userId: actorId },
+      { projectId: id, status },
+    );
+
+    if (actorId !== project.team.leaderId) {
+      await this.notifications.create(
+        project.team.leaderId,
+        `Le statut de votre projet "${project.name}" est désormais : ${status}.`,
+      );
+    }
+
+    return updated;
   }
 
   async listEvaluations(projectId: number) {
@@ -222,7 +257,12 @@ export class ProjectsService {
   async addEvaluation(projectId: number, dto: CreateEvaluationDto, actor: Actor) {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true, status: true },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        team: { select: { leaderId: true } },
+      },
     });
 
     if (!project) {
@@ -265,6 +305,20 @@ export class ProjectsService {
       where: { id: projectId },
       data: { score: projectScore },
     });
+
+    await this.activityLog.log(
+      'project_evaluated',
+      `Projet "${project.name}" évalué : ${projectScore}/100`,
+      { userId: actor.id },
+      { projectId, score: projectScore },
+    );
+
+    if (project.team.leaderId !== actor.id) {
+      await this.notifications.create(
+        project.team.leaderId,
+        `Votre projet "${project.name}" a été évalué : ${projectScore}/100.`,
+      );
+    }
 
     return {
       evaluation,

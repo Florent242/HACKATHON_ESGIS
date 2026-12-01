@@ -26,6 +26,10 @@ yarn-error.log*
 apps/api/prisma/*.db
 apps/api/prisma/*.db-journal
 
+# Fichiers uploadés en développement
+apps/api/var/
+v2/apps/api/var/
+
 # OS / éditeurs
 .DS_Store
 Thumbs.db

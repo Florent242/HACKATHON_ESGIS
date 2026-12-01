@@ -50,8 +50,60 @@ async function main(): Promise<void> {
     });
   }
 
+  const demoUsers = [
+    {
+      username: 'organisateur',
+      fullname: 'Organisateur EsgisHub',
+      email: 'organizer@esgishub.local',
+      password: 'Organizer123!',
+      role: UserRole.organizer,
+      specialComp: 'Organisation',
+    },
+    {
+      username: 'juge',
+      fullname: 'Juge EsgisHub',
+      email: 'judge@esgishub.local',
+      password: 'Judge12345!',
+      role: UserRole.judge,
+      specialComp: 'Évaluation',
+    },
+    {
+      username: 'testeur',
+      fullname: 'Testeur Esgis',
+      email: 'testeur@example.com',
+      password: 'Test1234!',
+      role: UserRole.participant,
+      specialComp: 'Développement web',
+      school: 'ESGIS',
+      studyLevel: 'Licence 3',
+    },
+  ];
+
+  for (const demo of demoUsers) {
+    const hash = await bcrypt.hash(demo.password, 12);
+    await prisma.user.upsert({
+      where: { email: demo.email },
+      update: { role: demo.role, status: 'active' },
+      create: {
+        username: demo.username,
+        fullname: demo.fullname,
+        email: demo.email,
+        password: hash,
+        role: demo.role,
+        status: 'active',
+        specialComp: demo.specialComp,
+        school: 'school' in demo ? demo.school : null,
+        studyLevel: 'studyLevel' in demo ? demo.studyLevel : null,
+        number: '00000000',
+      },
+    });
+  }
+
   console.log(`Admin prêt : ${admin.email}`);
   console.log(`Technologies prêtes : ${TECHNOLOGIES.length}`);
+  console.log(
+    'Comptes de démonstration : organizer@esgishub.local, judge@esgishub.local, testeur@example.com',
+  );
   console.log(
     'Mot de passe admin : défini par ADMIN_PASSWORD dans .env (à changer immédiatement).',
   );

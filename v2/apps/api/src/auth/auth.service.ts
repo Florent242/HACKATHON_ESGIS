@@ -9,6 +9,8 @@ import { JwtService } from '@nestjs/jwt';
 import { TokenType, User, UserStatus } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
+import { MailService } from '../common/mail/mail.service';
+import { ActivityLogService } from '../common/services/activity-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -55,6 +57,8 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly mail: MailService,
+    private readonly activityLog: ActivityLogService,
   ) {}
 
   async register(dto: RegisterDto, meta: RequestMeta): Promise<AuthResult> {
@@ -88,6 +92,12 @@ export class AuthService {
       },
     });
 
+    await this.activityLog.log(
+      'user_registered',
+      `Nouveau compte : ${user.username}`,
+      { userId: user.id, ...meta },
+    );
+
     return this.buildAuthResult(user, meta);
   }
 
@@ -119,6 +129,12 @@ export class AuthService {
         data: { password: rehashed },
       });
     }
+
+    await this.activityLog.log(
+      'user_login',
+      `Connexion de ${user.username}`,
+      { userId: user.id, ...meta },
+    );
 
     return this.buildAuthResult(user, meta);
   }
@@ -179,6 +195,130 @@ export class AuthService {
     }
 
     return this.toSafeUser(user);
+  }
+
+  async isEmailAvailable(email: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    return !user;
+  }
+
+  async isUsernameAvailable(username: string): Promise<boolean> {
+    const user = await this.prisma.user.findFirst({
+      where: { username },
+      select: { id: true },
+    });
+    return !user;
+  }
+
+  /**
+   * Envoie un lien de réinitialisation si le compte existe.
+   * La réponse est volontairement identique dans tous les cas afin de ne pas
+   * révéler l'existence d'un email.
+   */
+  async forgotPassword(email: string, meta: RequestMeta): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, fullname: true, status: true },
+    });
+
+    if (!user || user.status !== UserStatus.active) {
+      this.logger.debug(`Réinitialisation demandée pour un email inconnu: ${email}`);
+      return;
+    }
+
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = this.hashToken(token);
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+    await this.prisma.$transaction([
+      // Un seul lien actif à la fois.
+      this.prisma.userToken.updateMany({
+        where: {
+          userId: user.id,
+          type: TokenType.password_reset,
+          revoked: false,
+        },
+        data: { revoked: true },
+      }),
+      this.prisma.userToken.create({
+        data: {
+          userId: user.id,
+          token: tokenHash,
+          type: TokenType.password_reset,
+          expiresAt,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+      }),
+    ]);
+
+    const appUrl = this.config.get<string>('APP_URL', 'http://localhost:3000');
+    const link = `${appUrl.replace(/\/$/, '')}/reset-password?token=${encodeURIComponent(token)}`;
+
+    await this.mail.passwordResetEmail(user.email, link, user.fullname);
+
+    await this.activityLog.logSecurity(
+      'password_reset_requested',
+      user.id,
+      meta,
+      { email: user.email },
+    );
+  }
+
+  async resetPassword(
+    token: string,
+    password: string,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const stored = await this.prisma.userToken.findUnique({
+      where: { token: this.hashToken(token) },
+      include: { user: { select: { id: true, status: true } } },
+    });
+
+    if (
+      !stored ||
+      stored.type !== TokenType.password_reset ||
+      stored.revoked ||
+      stored.used ||
+      stored.expiresAt.getTime() <= Date.now() ||
+      stored.user.status !== UserStatus.active
+    ) {
+      throw new UnauthorizedException(
+        'Lien de réinitialisation invalide ou expiré',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: stored.userId },
+        data: { password: passwordHash },
+      }),
+      // Le lien est à usage unique.
+      this.prisma.userToken.update({
+        where: { id: stored.id },
+        data: { used: true, revoked: true },
+      }),
+      // On révoque toutes les sessions existantes.
+      this.prisma.userToken.updateMany({
+        where: {
+          userId: stored.userId,
+          type: TokenType.remember_me,
+          revoked: false,
+        },
+        data: { revoked: true },
+      }),
+    ]);
+
+    await this.activityLog.logSecurity(
+      'password_reset_completed',
+      stored.userId,
+      meta,
+    );
   }
 
   private async buildAuthResult(

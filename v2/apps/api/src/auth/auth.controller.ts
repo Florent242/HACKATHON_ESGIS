@@ -19,8 +19,12 @@ import {
 import { Request, Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthResult, AuthService } from './auth.service';
+import { CheckEmailDto } from './dto/check-email.dto';
+import { CheckUsernameDto } from './dto/check-username.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 const REFRESH_COOKIE = 'refresh_token';
@@ -108,6 +112,68 @@ export class AuthController {
     return {
       success: true,
       user: await this.authService.me(user.id),
+    };
+  }
+
+  @Get('check')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Vérifier que la session est valide' })
+  async check(@CurrentUser() user: { id: number }) {
+    return {
+      success: true,
+      authenticated: true,
+      user: await this.authService.me(user.id),
+    };
+  }
+
+  @Post('check-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Vérifier la disponibilité d'un email" })
+  async checkEmail(@Body() dto: CheckEmailDto) {
+    return {
+      success: true,
+      available: await this.authService.isEmailAvailable(dto.email),
+    };
+  }
+
+  @Post('check-username')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Vérifier la disponibilité d'un nom d'utilisateur" })
+  async checkUsername(@Body() dto: CheckUsernameDto) {
+    return {
+      success: true,
+      available: await this.authService.isUsernameAvailable(dto.username),
+    };
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Demander un lien de réinitialisation par email' })
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
+    await this.authService.forgotPassword(dto.email, this.metaFrom(req));
+
+    return {
+      success: true,
+      message:
+        'Si un compte correspond à cet email, un lien de réinitialisation vient d’être envoyé.',
+    };
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Réinitialiser le mot de passe avec un token' })
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request) {
+    await this.authService.resetPassword(
+      dto.token,
+      dto.password,
+      this.metaFrom(req),
+    );
+
+    return {
+      success: true,
+      message:
+        'Mot de passe réinitialisé. Toutes les sessions existantes ont été révoquées.',
     };
   }
 

@@ -117,10 +117,11 @@ export class ProjectsController {
   async updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateProjectStatusDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
     return {
       success: true,
-      project: await this.projectsService.updateStatus(id, dto.status),
+      project: await this.projectsService.updateStatus(id, dto.status, user.id),
     };
   }
 

@@ -21,6 +21,13 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
+  APP_URL: z.string().default('http://localhost:3000'),
+  MAIL_FROM: z.string().default('EsgisHub <no-reply@esgishub.local>'),
+  SMTP_URL: z.string().optional(),
+  JUDGE0_URL: z.string().optional(),
+  JUDGE0_API_KEY: z.string().optional(),
+  PISTON_URL: z.string().optional(),
+  UPLOAD_DIR: z.string().default('./var/uploads'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -141,10 +141,34 @@ n'est perdu lors de la migration.
 | POST | `/api/auth/refresh` | cookie refresh |
 | POST | `/api/auth/logout` | cookie refresh |
 | GET | `/api/auth/me` | authentifié |
+| GET | `/api/auth/check` | authentifié |
+| POST | `/api/auth/check-email` | public |
+| POST | `/api/auth/check-username` | public |
+| POST | `/api/auth/forgot-password` | public (email si le compte existe) |
+| POST | `/api/auth/reset-password` | public (token à usage unique) |
 | GET | `/api/users/me` | authentifié |
 | PATCH | `/api/users/me` | authentifié |
 | GET | `/api/users` | admin |
 | GET | `/api/users/:id` | soi-même ou admin |
+
+### Tableau de bord participant
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/users/:id/dashboard` | soi-même ou admin |
+| GET | `/api/users/:id/stats` | soi-même ou admin |
+| GET | `/api/users/:id/hackathons` | soi-même ou admin |
+| GET | `/api/users/:id/current-hackathons` | soi-même ou admin |
+| GET | `/api/users/:id/teams` | soi-même ou admin |
+| GET | `/api/users/:id/projects` | soi-même ou admin |
+| GET | `/api/users/:id/current-challenges` | soi-même ou admin |
+| GET | `/api/users/:id/ongoing-challenges` | soi-même ou admin |
+| GET | `/api/users/:id/completed-challenges` | soi-même ou admin |
+| GET | `/api/users/:id/recent-activities` | soi-même ou admin |
+| GET | `/api/users/:id/activities` | soi-même ou admin |
+| GET | `/api/users/:id/next-event` | soi-même ou admin |
+| GET | `/api/hackers` | authentifié (annuaire + points) |
+| GET | `/api/hackers/top` | authentifié |
 
 ### Hackathons
 
@@ -170,6 +194,14 @@ n'est perdu lors de la migration.
 | POST | `/api/teams/:id/members` | leader ou admin (`identifier` = email/username) |
 | DELETE | `/api/teams/:id/members/:userId` | leader ou admin |
 | POST | `/api/teams/:id/leave` | membre non leader |
+| GET | `/api/teams/:id/invitation-code` | leader ou admin |
+| POST | `/api/teams/:id/invitation-code/regenerate` | leader ou admin |
+| POST | `/api/teams/join` | authentifié (code d'invitation) |
+| PATCH | `/api/teams/:id/leader` | leader ou admin |
+| POST | `/api/teams/:id/requests` | authentifié (demande d'adhésion) |
+| GET | `/api/teams/:id/requests` | leader ou admin |
+| POST | `/api/teams/:id/requests/:userId/accept` | leader ou admin |
+| POST | `/api/teams/:id/requests/:userId/reject` | leader ou admin |
 
 ### Challenges
 
@@ -200,6 +232,76 @@ n'est perdu lors de la migration.
 | DELETE | `/api/projects/:id` | leader ou admin |
 | PATCH | `/api/projects/:id/status` | admin |
 | POST | `/api/projects/:id/evaluations` | juge ou admin |
+| GET | `/api/projects/:id/attachments` | authentifié |
+| POST | `/api/projects/:id/attachments` | leader de l’équipe ou admin (multipart, 20 Mo) |
+| DELETE | `/api/attachments/:id` | auteur, leader ou admin |
+| POST | `/api/uploads/avatar` | authentifié (multipart, 2 Mo) |
+
+Les fichiers sont servis sur `/uploads/<fichier>` et stockés dans
+`UPLOAD_DIR` (`./var/uploads` par défaut, ignoré par Git).
+
+### Phases, scores et qualifications
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/hackathons/:id/phases` | public |
+| GET | `/api/hackathons/:id/phases/active` | authentifié |
+| POST | `/api/hackathons/:id/phases` | admin / organisateur |
+| PATCH | `/api/phases/:id` | admin / organisateur |
+| DELETE | `/api/phases/:id` | admin / organisateur |
+| POST | `/api/hackathons/:id/phases/:phaseId/qualify` | admin / organisateur |
+| GET | `/api/hackathons/:id/phases/:phaseId/qualifications` | admin / organisateur |
+| GET | `/api/scores/:hackathonId/phases` | public |
+| GET | `/api/scores/:hackathonId/leaderboard` | public (filtre `phaseId`) |
+| POST | `/api/scores/:hackathonId/phases/:phaseId/recompute` | admin / organisateur |
+
+### Ressources, messages et notifications
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/hackathons/:id/resources` | public (filtres `type`, `search`) |
+| POST | `/api/hackathons/:id/resources` | admin / organisateur |
+| GET | `/api/resources/:id` | public |
+| PATCH | `/api/resources/:id` | admin / organisateur |
+| DELETE | `/api/resources/:id` | admin / organisateur |
+| GET | `/api/hackathons/:id/messages` | authentifié |
+| POST | `/api/hackathons/:id/messages` | participants du hackathon |
+| DELETE | `/api/messages/:id` | auteur, créateur ou admin |
+| GET | `/api/notifications` | authentifié |
+| PATCH | `/api/notifications/:id/read` | authentifié |
+| POST | `/api/notifications/read-all` | authentifié |
+| DELETE | `/api/notifications/:id` | authentifié |
+
+### Exécution de code
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/execute/languages` | public |
+| POST | `/api/execute` | authentifié |
+
+`POST /api/execute` relaie le code vers Judge0 (`JUDGE0_URL`) ou Piston
+(`PISTON_URL`). Sans moteur configuré, l'API répond `503` avec un message
+explicite. Langages exposés : JavaScript, TypeScript, Python, Java, C, C++,
+PHP, Bash, Go, Rust.
+
+### Administration
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/admin/stats` | admin |
+| GET | `/api/admin/users` | admin (filtres `role`, `status`, `search`) |
+| PATCH | `/api/admin/users/:id/role` | admin |
+| PATCH | `/api/admin/users/:id/status` | admin |
+| GET | `/api/admin/judges` | admin |
+| GET | `/api/admin/hackathons` | admin |
+| PATCH | `/api/admin/hackathons/:id/status` | admin |
+| GET | `/api/admin/hackathons/:id/stats` | admin |
+| GET | `/api/admin/challenges` | admin |
+| GET | `/api/admin/challenges/:id/stats` | admin |
+| GET | `/api/admin/teams` | admin |
+| GET | `/api/admin/submissions` | admin (filtres `status`, `hackathonId`, `challengeId`) |
+| GET | `/api/admin/activity` | admin (filtres `userId`, `level`) |
+| GET | `/api/admin/notifications` | admin (alertes en attente) |
 
 ### Règles métier
 
@@ -215,6 +317,19 @@ n'est perdu lors de la migration.
   La note du projet est la moyenne arrondie des évaluations.
 - **Classement** : un utilisateur est crédité une seule fois par challenge,
   même s'il l'a résolu par flag **et** par soumission validée.
+- **Invitations** : chaque équipe possède un code unique (`AAAA-BBBB-CCCC`)
+  régénérable par son leader. Rejoindre par code, demande d'adhésion, acceptation
+  et transfert de leadership sont notifiés au leader ou au membre concerné.
+- **Phases** : une phase `qualification` exige une ligne dans
+  `hackathon_qualifications` pour que l'utilisateur soit considéré qualifié ;
+  les phases `open` sont accessibles à tous. Le classement par phase ne compte
+  que les validations et soumissions acceptées dans l'intervalle de la phase.
+- **Mot de passe** : les liens de réinitialisation sont des tokens opaques
+  hashés SHA-256, valables 1 heure et à usage unique. Toute réinitialisation
+  révoque les sessions existantes.
+- **Traçabilité** : les actions métier (inscription, connexion, équipe,
+  challenge, flag, soumission, projet, évaluation) alimentent `activity_logs`
+  et les événements sensibles `security_logs`.
 
 ## Prisma
 
@@ -231,6 +346,10 @@ Le schéma est basé sur `backend/database/hackathon_db.sql` de la branche
 - cascades explicites sur les suppressions de hackathon → équipes, challenges,
   projets, participants, messages ;
 - `@@unique([projectId, judgeId])` sur les évaluations ;
+- `teams.invitation_code` unique et `teams_adhesions` pour les demandes ;
+- `phases`, `hackathon_qualifications`, `scores` et `ressources` ajoutés
+  (utilisés par le PHP mais absents du dump SQL) ;
+- `project_attachments` pour les livrables ;
 - enums Prisma pour les rôles, statuts, difficultés et types de tokens.
 
 ### Migrer les données existantes
@@ -249,24 +368,29 @@ Le scaffold crée une base neuve. Pour reprendre les données de production :
 
 ## Sécurité
 
+- Helmet et limitation de débit globale (`@nestjs/throttler`, 300 req/min/IP)
+  activés par défaut.
+- Validation stricte des entrées (`whitelist`, `forbidNonWhitelisted`) et
+  filtre d'exceptions uniforme.
 - Ne jamais committer `.env`.
 - Les secrets de l'ancienne branche `production` (mot de passe MySQL et
   `JWT_SECRET`) doivent être rotationnés.
 - En production : `COOKIE_SECURE=true`, HTTPS obligatoire, `CORS_ORIGIN`
   limité au domaine du frontend.
 - Les flags CTF ne doivent pas être stockés en clair : prévoir un hash.
-- L'exécution de code (Piston/Judge0) ira dans un service isolé + queue
+- L'exécution de code (Piston/Judge0) doit rester isolée + file d'attente
   BullMQ, jamais directement dans le processus API.
+- Les uploads sont limités en taille (2 Mo avatar, 20 Mo livrable) et en types
+  MIME, et servis depuis `/uploads`.
 
 ## Prochaines étapes
 
-1. Upload de fichiers (avatar, soumissions) via un storage abstrait.
-2. Exécution de code asynchrone (BullMQ + Piston **ou** Judge0).
-3. Notifications et logs d'activité.
-4. Pages Next.js : hackathons, équipes, challenges, projets, leaderboard, admin.
-5. Tests e2e (supertest + Testcontainers, Playwright pour le front).
-6. Migration des données PHP vers le schéma v2.
-5. Pages Next.js : hackathons, dashboard, leaderboard, admin.
-6. Tests e2e (supertest + Testcontainers, Playwright pour le front).
+1. Exécution de code asynchrone (BullMQ + Piston/Judge0) et quotas par
+   utilisateur.
+2. Migration des données PHP vers le schéma v2 (script de reprise + vérifs).
+3. Tests automatisés : e2e API (supertest + Testcontainers) et Playwright.
+4. Pages Next.js : hackathons, équipes, challenges, projets, leaderboard,
+   dashboard, admin.
+5. Stockage objet (S3/MinIO) pour les uploads en production.
 
 Voir `docs/migration-plan.md` pour le plan de bascule depuis le PHP.

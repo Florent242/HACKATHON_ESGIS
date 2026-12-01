@@ -11,6 +11,7 @@ import {
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ActivityLogService } from '../common/services/activity-log.service';
 import { CreateHackathonDto } from './dto/create-hackathon.dto';
 import { QueryHackathonsDto } from './dto/query-hackathons.dto';
 import { UpdateHackathonDto } from './dto/update-hackathon.dto';
@@ -62,12 +63,15 @@ interface LeaderboardEntry {
 
 @Injectable()
 export class HackathonsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly activityLog: ActivityLogService,
+  ) {}
 
   async create(dto: CreateHackathonDto, actor: Actor) {
     this.assertDates(dto.startDate, dto.endDate);
 
-    return this.prisma.hackathon.create({
+    const hackathon = await this.prisma.hackathon.create({
       data: {
         name: dto.name,
         description: dto.description,
@@ -83,6 +87,15 @@ export class HackathonsService {
       },
       include: HACKATHON_INCLUDE,
     });
+
+    await this.activityLog.log(
+      'hackathon_created',
+      `Hackathon "${hackathon.name}" créé`,
+      { userId: actor.id },
+      { hackathonId: hackathon.id },
+    );
+
+    return hackathon;
   }
 
   async findAll(query: QueryHackathonsDto) {

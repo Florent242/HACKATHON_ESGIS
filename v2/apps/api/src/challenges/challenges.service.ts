@@ -12,6 +12,8 @@ import {
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ActivityLogService } from '../common/services/activity-log.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateChallengeDto } from './dto/create-challenge.dto';
 import { CreateFlagDto } from './dto/create-flag.dto';
 import { QueryChallengesDto } from './dto/query-challenges.dto';
@@ -54,7 +56,11 @@ const CHALLENGE_INCLUDE = {
 
 @Injectable()
 export class ChallengesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly activityLog: ActivityLogService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async create(dto: CreateChallengeDto, actor: Actor) {
     const hackathon = await this.prisma.hackathon.findUnique({
@@ -70,7 +76,7 @@ export class ChallengesService {
 
     const technologies = this.normalizeTechnologies(dto.technologies);
 
-    return this.prisma.challenge.create({
+    const challenge = await this.prisma.challenge.create({
       data: {
         title: dto.title,
         type: dto.type,
@@ -87,6 +93,15 @@ export class ChallengesService {
       },
       include: CHALLENGE_INCLUDE,
     });
+
+    await this.activityLog.log(
+      'challenge_created',
+      `Challenge "${challenge.title}" créé`,
+      { userId: actor.id },
+      { challengeId: challenge.id, hackathonId: dto.hackathonId },
+    );
+
+    return challenge;
   }
 
   async findAll(query: QueryChallengesDto) {
@@ -186,7 +201,9 @@ export class ChallengesService {
       select: {
         id: true,
         hackathonId: true,
-        hackathon: { select: { status: true } },
+        hackathon: {
+          select: { status: true, createdById: true },
+        },
       },
     });
 
@@ -231,7 +248,7 @@ export class ChallengesService {
       );
     }
 
-    return this.prisma.challengeSubmission.create({
+    const submission = await this.prisma.challengeSubmission.create({
       data: {
         challengeId,
         userId: actor.id,
@@ -240,6 +257,22 @@ export class ChallengesService {
         points: 0,
       },
     });
+
+    await this.activityLog.log(
+      'challenge_submission',
+      `Soumission pour le challenge #${challengeId}`,
+      { userId: actor.id },
+      { challengeId, submissionId: submission.id },
+    );
+
+    if (challenge.hackathon.createdById !== actor.id) {
+      await this.notifications.create(
+        challenge.hackathon.createdById,
+        `Nouvelle soumission en attente de revue pour le challenge #${challengeId}.`,
+      );
+    }
+
+    return submission;
   }
 
   async myState(challengeId: number, actor: Actor) {
@@ -371,6 +404,20 @@ export class ChallengesService {
       return result;
     });
 
+    await this.activityLog.log(
+      'challenge_submission_reviewed',
+      `Soumission #${submissionId} ${dto.status === SubmissionStatus.active ? 'acceptée' : 'rejetée'}`,
+      { userId: actor.id },
+      { submissionId, status: dto.status, points },
+    );
+
+    await this.notifications.create(
+      submission.userId,
+      dto.status === SubmissionStatus.active
+        ? `Votre soumission a été acceptée : ${points} points.`
+        : 'Votre soumission a été rejetée.',
+    );
+
     return updated;
   }
 
@@ -447,6 +494,13 @@ export class ChallengesService {
         create: { userId: actor.id, challengeId },
       }),
     ]);
+
+    await this.activityLog.log(
+      'flag_validated',
+      `Flag "${flag.name}" validé sur le challenge #${challengeId}`,
+      { userId: actor.id },
+      { challengeId, flagId: flag.id, challengePoints: challenge.points },
+    );
 
     return {
       flag: { id: flag.id, name: flag.name, points: flag.points },

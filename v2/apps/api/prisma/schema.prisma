@@ -70,6 +70,11 @@ enum TokenType {
   api
 }
 
+enum PhaseType {
+  open
+  qualification
+}
+
 model User {
   id             Int        @id @default(autoincrement())
   username       String     @db.VarChar(100)
@@ -94,17 +99,22 @@ model User {
   notifications           Notification[]
   activityLogs            ActivityLog[]
   securityLogs            SecurityLog[]
-  createdHackathons       Hackathon[]            @relation("HackathonCreator")
-  createdChallenges       Challenge[]            @relation("ChallengeCreator")
-  ledTeams                Team[]                 @relation("TeamLeader")
+  createdHackathons       Hackathon[]              @relation("HackathonCreator")
+  createdChallenges       Challenge[]              @relation("ChallengeCreator")
+  ledTeams                Team[]                   @relation("TeamLeader")
   teamMemberships         TeamMember[]
   hackathonParticipations HackathonParticipant[]
   challengeSubmissions    ChallengeSubmission[]
   challengeSolves         ChallengeSolve[]
   validatedFlags          ValidatedFlag[]
   userProgress            UserProgress[]
-  evaluations             Evaluation[]           @relation("EvaluationJudge")
+  evaluations             Evaluation[]             @relation("EvaluationJudge")
   messages                Message[]
+  qualifications          HackathonQualification[]
+  createdResources        Resource[]
+  teamAdhesions           TeamAdhesion[]           @relation("AdhesionUser")
+  ledAdhesions            TeamAdhesion[]           @relation("AdhesionLeader")
+  projectAttachments      ProjectAttachment[]
   topHacker               TopHacker?
 
   @@index([role, status])
@@ -150,12 +160,16 @@ model Hackathon {
   updatedAt      DateTime        @updatedAt @map("updated_at")
   status         HackathonStatus @default(active)
 
-  createdBy    User                   @relation("HackathonCreator", fields: [createdById], references: [id])
-  teams        Team[]
-  participants HackathonParticipant[]
-  challenges   Challenge[]
-  projects     Project[]
-  messages     Message[]
+  createdBy      User                     @relation("HackathonCreator", fields: [createdById], references: [id])
+  teams          Team[]
+  participants   HackathonParticipant[]
+  challenges     Challenge[]
+  projects       Project[]
+  messages       Message[]
+  phases         Phase[]
+  qualifications HackathonQualification[]
+  scores         Score[]
+  resources      Resource[]
 
   @@index([startDate, endDate])
   @@index([location])
@@ -163,22 +177,50 @@ model Hackathon {
 }
 
 model Team {
-  id          Int      @id @default(autoincrement())
-  name        String   @db.VarChar(255)
-  hackathonId Int      @map("hackathon_id")
-  leaderId    Int      @map("leader_id")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id             Int      @id @default(autoincrement())
+  name           String   @db.VarChar(255)
+  hackathonId    Int      @map("hackathon_id")
+  leaderId       Int      @map("leader_id")
+  invitationCode String?  @unique @map("invitation_code") @db.VarChar(32)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   hackathon    Hackathon              @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
   leader       User                   @relation("TeamLeader", fields: [leaderId], references: [id])
   members      TeamMember[]
   participants HackathonParticipant[]
   projects     Project[]
+  scores       Score[]
+  adhesions    TeamAdhesion[]
 
   @@index([hackathonId])
   @@index([leaderId])
   @@map("teams")
+}
+
+enum TeamAdhesionStatus {
+  pending
+  validated
+  rejected
+}
+
+model TeamAdhesion {
+  id       Int                @id @default(autoincrement())
+  teamId   Int                @map("teams_id")
+  userId   Int                @map("user_id")
+  leaderId Int?               @map("leader_id")
+  status   TeamAdhesionStatus @default(pending)
+  type     String?            @db.VarChar(50)
+  joinedAt DateTime           @default(now()) @map("joined_at")
+
+  team   Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user   User  @relation("AdhesionUser", fields: [userId], references: [id], onDelete: Cascade)
+  leader User? @relation("AdhesionLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@index([status])
+  @@map("teams_adhesions")
 }
 
 model TeamMember {
@@ -349,14 +391,33 @@ model Project {
   team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
   hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
 
-  challenge   Challenge    @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  challenge   Challenge           @relation(fields: [challengeId], references: [id], onDelete: Cascade)
   evaluations Evaluation[]
+  attachments ProjectAttachment[]
 
   @@index([hackathonId])
   @@index([status, score])
   @@index([teamId, hackathonId])
   @@index([challengeId])
   @@map("projects")
+}
+
+model ProjectAttachment {
+  id           Int      @id @default(autoincrement())
+  projectId    Int      @map("project_id")
+  uploadedById Int      @map("uploaded_by")
+  originalName String   @map("original_name") @db.VarChar(255)
+  storedName   String   @map("stored_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(127)
+  size         Int
+  url          String   @db.VarChar(500)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User    @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_attachments")
 }
 
 model Evaluation {
@@ -467,4 +528,81 @@ model TopHacker {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("top_hackers")
+}
+
+// Tables présentes en production mais absentes du dump SQL fourni.
+// Elles sont nécessaires aux phases, qualifications, scores par phase et
+// ressources (contrôleurs PhaseController, ScoreController, RessourceController).
+
+model Phase {
+  id                Int       @id @default(autoincrement())
+  hackathonId       Int       @map("hackathon_id")
+  name              String    @db.VarChar(255)
+  phaseType         PhaseType @default(open) @map("phase_type")
+  start             DateTime
+  end               DateTime
+  position          Int       @default(0)
+  frozenLeaderboard Boolean   @default(false) @map("frozen_leaderboard")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  hackathon      Hackathon                @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  qualifications HackathonQualification[]
+  scores         Score[]
+
+  @@index([hackathonId, start, end])
+  @@map("phases")
+}
+
+model HackathonQualification {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  phaseId     Int      @map("phase_id")
+  hackathonId Int      @map("hackathon_id")
+  qualifiedAt DateTime @default(now()) @map("qualified_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phase     Phase     @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, phaseId])
+  @@index([hackathonId])
+  @@map("hackathon_qualifications")
+}
+
+model Score {
+  id          Int      @id @default(autoincrement())
+  teamId      Int      @map("team_id")
+  hackathonId Int      @map("hackathon_id")
+  phaseId     Int      @map("phase_id")
+  totalPoints Int      @default(0) @map("total_points")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  phase     Phase     @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, phaseId])
+  @@index([hackathonId, phaseId])
+  @@map("scores")
+}
+
+model Resource {
+  id          Int      @id @default(autoincrement())
+  hackathonId Int      @map("hackathon_id")
+  title       String   @map("titre") @db.VarChar(255)
+  description String?  @db.Text
+  type        String   @db.VarChar(50)
+  url         String   @db.VarChar(500)
+  createdById Int      @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([hackathonId])
+  @@map("ressources")
 }

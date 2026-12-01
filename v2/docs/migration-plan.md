@@ -41,18 +41,21 @@ Migration progressive de type **Strangler Fig** :
 - [x] register / login / refresh / logout / me
 - [x] guards JWT + rôles
 - [x] profil utilisateur
-- [ ] reset password + email
+- [x] reset password + email (token opaque, usage unique, 1 h)
+- [x] disponibilité email / username + session `auth/check`
 - [ ] vérification email / OTP
-- [ ] liste admin + changement de rôle
-- [ ] tests e2e
+- [x] liste admin + changement de rôle
+- [ ] tests e2e automatisés (scénarios manuels validés)
 
 ## Phase 3 — Hackathons & équipes
 
-- [x] CRUD hackathons (phases à venir)
+- [x] CRUD hackathons
 - [x] inscriptions participants
-- [x] équipes, membres, leader (invitations par email/username)
+- [x] équipes, membres, leader (ajout direct par email/username)
+- [x] codes d'invitation, demandes d'adhésion, transfert de leader
 - [x] stats hackathon (compteurs équipes/participants/challenges/projets)
 - [x] classement du hackathon
+- [x] phases + qualifications
 
 ## Phase 4 — Challenges & soumissions
 
@@ -60,21 +63,25 @@ Migration progressive de type **Strangler Fig** :
 - [x] flags / validation (anti-double validation)
 - [x] soumissions dev et sécurité (revue juge/organisateur)
 - [x] scoring et leaderboard (un crédit par utilisateur et challenge)
-- [ ] exécution de code asynchrone
+- [x] scores par phase + recalcul figé
+- [x] exécution de code synchrone (Judge0/Piston, 503 si non configuré)
+- [ ] exécution de code asynchrone (BullMQ)
 
 ## Phase 5 — Projets & évaluations
 
 - [x] soumission de projet
 - [x] évaluations juges (une par juge et par projet)
 - [x] moyennes et classement
-- [ ] téléchargements de livrables
+- [x] livrables de projet (upload, liste, suppression)
 
 ## Phase 6 — Admin, notifications, logs
 
-- [ ] dashboard admin
-- [ ] gestion utilisateurs / équipes / soumissions
-- [ ] notifications
-- [ ] logs d'activité et de sécurité
+- [x] dashboard admin (stats, listes, activité)
+- [x] gestion utilisateurs (rôle, statut, garde-fou dernier admin)
+- [x] gestion hackathons / équipes / soumissions
+- [x] notifications (+ lecture, tout lire, suppression)
+- [x] logs d'activité et de sécurité
+- [x] ressources pédagogiques et chat de hackathon
 - [ ] crons via `@nestjs/schedule` ou BullMQ
 
 ## Phase 7 — Frontend Next.js

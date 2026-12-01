@@ -9,12 +9,17 @@ import {
   HackathonStatus,
   ParticipationStatus,
   Prisma,
+  TeamAdhesionStatus,
   UserRole,
   UserStatus,
 } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
+import { ActivityLogService } from '../common/services/activity-log.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddTeamMemberDto } from './dto/add-team-member.dto';
 import { CreateTeamDto } from './dto/create-team.dto';
+import { JoinTeamDto } from './dto/join-team.dto';
 import { QueryTeamsDto } from './dto/query-teams.dto';
 import { UpdateTeamDto } from './dto/update-team.dto';
 
@@ -52,7 +57,11 @@ const TEAM_INCLUDE = {
 
 @Injectable()
 export class TeamsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+    private readonly activityLog: ActivityLogService,
+  ) {}
 
   async create(dto: CreateTeamDto, actor: Actor) {
     const hackathon = await this.prisma.hackathon.findUnique({
@@ -119,6 +128,7 @@ export class TeamsService {
           name: dto.name,
           hackathonId: dto.hackathonId,
           leaderId: actor.id,
+          invitationCode: this.generateInvitationCode(),
         },
       });
 
@@ -137,6 +147,13 @@ export class TeamsService {
 
       return created;
     });
+
+    await this.activityLog.log(
+      'team_created',
+      `Équipe "${team.name}" créée`,
+      { userId: actor.id },
+      { teamId: team.id, hackathonId: dto.hackathonId },
+    );
 
     return this.findOneWithInclude(team.id);
   }
@@ -273,6 +290,13 @@ export class TeamsService {
       });
     });
 
+    await this.activityLog.log(
+      'team_member_added',
+      `Membre ${user.username} ajouté à l'équipe "${team.name}"`,
+      { userId: actor.id },
+      { teamId, memberId: user.id },
+    );
+
     return this.findOneWithInclude(teamId);
   }
 
@@ -302,6 +326,13 @@ export class TeamsService {
         where: { userId, hackathonId: team.hackathonId },
       }),
     ]);
+
+    await this.activityLog.log(
+      'team_member_removed',
+      `Membre #${userId} retiré de l'équipe #${teamId}`,
+      { userId: actor.id },
+      { teamId, memberId: userId },
+    );
 
     return this.findOneWithInclude(teamId);
   }
@@ -339,6 +370,413 @@ export class TeamsService {
         where: { userId: actor.id, hackathonId: team.hackathonId },
       }),
     ]);
+
+    await this.activityLog.log(
+      'team_left',
+      `Départ de l'équipe #${teamId}`,
+      { userId: actor.id },
+      { teamId },
+    );
+  }
+
+  async getInvitationCode(teamId: number, actor: Actor) {
+    await this.assertCanManage(teamId, actor);
+
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: { id: true, name: true, invitationCode: true },
+    });
+
+    if (!team) {
+      throw new NotFoundException('Équipe introuvable');
+    }
+
+    // Les équipes créées avant l'ajout des codes d'invitation n'en ont pas.
+    // On en génère un à la première consultation.
+    if (!team.invitationCode) {
+      return this.prisma.team.update({
+        where: { id: teamId },
+        data: { invitationCode: this.generateInvitationCode() },
+        select: { id: true, name: true, invitationCode: true },
+      });
+    }
+
+    return team;
+  }
+
+  async regenerateInvitationCode(teamId: number, actor: Actor) {
+    await this.assertCanManage(teamId, actor);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        return await this.prisma.team.update({
+          where: { id: teamId },
+          data: { invitationCode: this.generateInvitationCode() },
+          select: { id: true, name: true, invitationCode: true },
+        });
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    throw new ConflictException(
+      "Impossible de générer un code d'invitation unique, réessayez",
+    );
+  }
+
+  async joinViaCode(dto: JoinTeamDto, actor: Actor) {
+    const code = dto.code.trim().toUpperCase();
+
+    const team = await this.prisma.team.findUnique({
+      where: { invitationCode: code },
+      include: {
+        hackathon: {
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            maxTeamMembers: true,
+          },
+        },
+        _count: { select: { members: true } },
+      },
+    });
+
+    if (!team) {
+      throw new NotFoundException("Code d'invitation invalide");
+    }
+
+    if (team.hackathon.status !== HackathonStatus.active) {
+      throw new BadRequestException(
+        "Ce hackathon n'est pas ouvert aux inscriptions",
+      );
+    }
+
+    if (team.leaderId === actor.id) {
+      throw new ConflictException('Vous êtes déjà le leader de cette équipe');
+    }
+
+    const [membership, participation] = await Promise.all([
+      this.prisma.teamMember.findUnique({
+        where: { userId_teamId: { userId: actor.id, teamId: team.id } },
+        select: { id: true },
+      }),
+      this.prisma.hackathonParticipant.findUnique({
+        where: {
+          userId_hackathonId: {
+            userId: actor.id,
+            hackathonId: team.hackathonId,
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (membership) {
+      throw new ConflictException('Vous faites déjà partie de cette équipe');
+    }
+    if (participation) {
+      throw new ConflictException(
+        'Vous participez déjà à ce hackathon avec une autre équipe',
+      );
+    }
+    if (team._count.members >= team.hackathon.maxTeamMembers) {
+      throw new ConflictException("L'équipe a atteint sa taille maximale");
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.teamMember.create({
+        data: { teamId: team.id, userId: actor.id },
+      });
+      await tx.hackathonParticipant.create({
+        data: {
+          userId: actor.id,
+          teamId: team.id,
+          hackathonId: team.hackathonId,
+          participationStatus: ParticipationStatus.accepted,
+        },
+      });
+      await tx.teamAdhesion.updateMany({
+        where: {
+          teamId: team.id,
+          userId: actor.id,
+          status: TeamAdhesionStatus.pending,
+        },
+        data: { status: TeamAdhesionStatus.validated },
+      });
+    });
+
+    await this.notifications.create(
+      team.leaderId,
+      `Un nouveau membre a rejoint votre équipe "${team.name}" via le code d'invitation.`,
+    );
+
+    await this.activityLog.log(
+      'team_joined',
+      `Adhésion à l'équipe "${team.name}" via un code d'invitation`,
+      { userId: actor.id },
+      { teamId: team.id },
+    );
+
+    return this.findOneWithInclude(team.id);
+  }
+
+  async changeLeader(teamId: number, newLeaderId: number, actor: Actor) {
+    const team = await this.assertCanManage(teamId, actor);
+
+    const membership = await this.prisma.teamMember.findUnique({
+      where: {
+        userId_teamId: { userId: newLeaderId, teamId },
+      },
+      select: { id: true },
+    });
+
+    if (!membership) {
+      throw new BadRequestException(
+        "Le nouveau leader doit être membre de l'équipe",
+      );
+    }
+
+    if (team.leaderId !== newLeaderId) {
+      await this.prisma.team.update({
+        where: { id: teamId },
+        data: { leaderId: newLeaderId },
+      });
+
+      await this.notifications.create(
+        newLeaderId,
+        `Vous êtes désormais leader de l'équipe ${team.name}.`,
+      );
+
+      await this.activityLog.log(
+        'team_leader_changed',
+        `Leadership de l'équipe "${team.name}" transféré à #${newLeaderId}`,
+        { userId: actor.id },
+        { teamId, newLeaderId },
+      );
+    }
+
+    return this.findOneWithInclude(teamId);
+  }
+
+  async requestJoin(teamId: number, actor: Actor) {
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      include: {
+        hackathon: {
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            maxTeamMembers: true,
+          },
+        },
+        _count: { select: { members: true } },
+      },
+    });
+
+    if (!team) {
+      throw new NotFoundException('Équipe introuvable');
+    }
+
+    if (team.hackathon.status !== HackathonStatus.active) {
+      throw new BadRequestException(
+        "Ce hackathon n'est pas ouvert aux inscriptions",
+      );
+    }
+
+    const [membership, participation, existing] = await Promise.all([
+      this.prisma.teamMember.findUnique({
+        where: { userId_teamId: { userId: actor.id, teamId } },
+        select: { id: true },
+      }),
+      this.prisma.hackathonParticipant.findUnique({
+        where: {
+          userId_hackathonId: {
+            userId: actor.id,
+            hackathonId: team.hackathonId,
+          },
+        },
+        select: { id: true },
+      }),
+      this.prisma.teamAdhesion.findUnique({
+        where: { teamId_userId: { teamId, userId: actor.id } },
+        select: { status: true },
+      }),
+    ]);
+
+    if (membership) {
+      throw new ConflictException('Vous faites déjà partie de cette équipe');
+    }
+    if (participation) {
+      throw new ConflictException(
+        'Vous participez déjà à ce hackathon avec une autre équipe',
+      );
+    }
+    if (existing?.status === TeamAdhesionStatus.pending) {
+      throw new ConflictException(
+        'Une demande est déjà en attente pour cette équipe',
+      );
+    }
+    if (team._count.members >= team.hackathon.maxTeamMembers) {
+      throw new ConflictException("L'équipe a atteint sa taille maximale");
+    }
+
+    const adhesion = await this.prisma.teamAdhesion.upsert({
+      where: { teamId_userId: { teamId, userId: actor.id } },
+      update: {
+        status: TeamAdhesionStatus.pending,
+        leaderId: team.leaderId,
+        joinedAt: new Date(),
+      },
+      create: {
+        teamId,
+        userId: actor.id,
+        leaderId: team.leaderId,
+        status: TeamAdhesionStatus.pending,
+        type: 'request',
+      },
+    });
+
+    await this.notifications.create(
+      team.leaderId,
+      `Une demande d'adhésion à l'équipe "${team.name}" est en attente.`,
+    );
+
+    return adhesion;
+  }
+
+  async requests(teamId: number, actor: Actor) {
+    await this.assertCanManage(teamId, actor);
+
+    return this.prisma.teamAdhesion.findMany({
+      where: { teamId, status: TeamAdhesionStatus.pending },
+      include: {
+        user: { select: USER_SUMMARY },
+      },
+      orderBy: { joinedAt: 'asc' },
+    });
+  }
+
+  async acceptRequest(teamId: number, userId: number, actor: Actor) {
+    const team = await this.assertCanManage(teamId, actor);
+
+    const adhesion = await this.prisma.teamAdhesion.findUnique({
+      where: { teamId_userId: { teamId, userId } },
+    });
+
+    if (!adhesion || adhesion.status !== TeamAdhesionStatus.pending) {
+      throw new NotFoundException("Demande d'adhésion introuvable");
+    }
+
+    const [membership, participation] = await Promise.all([
+      this.prisma.teamMember.findUnique({
+        where: { userId_teamId: { userId, teamId } },
+        select: { id: true },
+      }),
+      this.prisma.hackathonParticipant.findUnique({
+        where: {
+          userId_hackathonId: {
+            userId,
+            hackathonId: team.hackathonId,
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (membership) {
+      throw new ConflictException('Cet utilisateur est déjà membre');
+    }
+    if (participation) {
+      throw new ConflictException(
+        'Cet utilisateur participe déjà à ce hackathon',
+      );
+    }
+    if (team._count.members >= team.hackathon.maxTeamMembers) {
+      throw new ConflictException("L'équipe a atteint sa taille maximale");
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.teamAdhesion.update({
+        where: { teamId_userId: { teamId, userId } },
+        data: { status: TeamAdhesionStatus.validated },
+      });
+      await tx.teamMember.create({ data: { teamId, userId } });
+      await tx.hackathonParticipant.create({
+        data: {
+          userId,
+          teamId,
+          hackathonId: team.hackathonId,
+          participationStatus: ParticipationStatus.accepted,
+        },
+      });
+    });
+
+    await this.notifications.create(
+      userId,
+      `Votre demande d'adhésion à l'équipe "${team.name}" a été acceptée.`,
+    );
+
+    await this.activityLog.log(
+      'team_request_accepted',
+      `Demande d'adhésion de #${userId} acceptée dans l'équipe "${team.name}"`,
+      { userId: actor.id },
+      { teamId, memberId: userId },
+    );
+
+    return this.findOneWithInclude(teamId);
+  }
+
+  async rejectRequest(teamId: number, userId: number, actor: Actor) {
+    await this.assertCanManage(teamId, actor);
+
+    const adhesion = await this.prisma.teamAdhesion.findUnique({
+      where: { teamId_userId: { teamId, userId } },
+    });
+
+    if (!adhesion || adhesion.status !== TeamAdhesionStatus.pending) {
+      throw new NotFoundException("Demande d'adhésion introuvable");
+    }
+
+    await this.prisma.teamAdhesion.update({
+      where: { teamId_userId: { teamId, userId } },
+      data: { status: TeamAdhesionStatus.rejected },
+    });
+
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: { name: true },
+    });
+
+    await this.notifications.create(
+      userId,
+      `Votre demande d'adhésion à l'équipe "${team?.name ?? teamId}" a été refusée.`,
+    );
+  }
+
+  private generateInvitationCode(): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = randomBytes(12);
+    const groups: string[] = [];
+    let index = 0;
+
+    for (let group = 0; group < 3; group += 1) {
+      let chunk = '';
+      for (let i = 0; i < 4; i += 1) {
+        chunk += alphabet[bytes[index] % alphabet.length];
+        index += 1;
+      }
+      groups.push(chunk);
+    }
+
+    return groups.join('-');
   }
 
   private async findOneWithInclude(id: number) {
