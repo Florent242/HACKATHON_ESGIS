@@ -1,0 +1,27 @@
+{
+  "name": "esgishub-v2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nouvelle plateforme EsgisHub : NestJS + Prisma + Next.js",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev --workspace @esgishub/api",
+    "dev:web": "npm run dev --workspace @esgishub/web",
+    "build": "npm run build --workspace @esgishub/contracts && npm run build --workspace @esgishub/api && npm run build --workspace @esgishub/web",
+    "build:api": "npm run build --workspace @esgishub/api",
+    "build:web": "npm run build --workspace @esgishub/web",
+    "db:generate": "cd apps/api && npx dotenv -e ../../.env -- prisma generate",
+    "db:migrate": "cd apps/api && npx dotenv -e ../../.env -- prisma migrate dev",
+    "db:deploy": "cd apps/api && npx dotenv -e ../../.env -- prisma migrate deploy",
+    "db:seed": "cd apps/api && npx dotenv -e ../../.env -- tsx prisma/seed.ts",
+    "db:studio": "cd apps/api && npx dotenv -e ../../.env -- prisma studio",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20.18"
+  }
+}

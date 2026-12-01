@@ -1,0 +1,466 @@
+// Schéma Prisma de la plateforme EsgisHub.
+// Basé sur backend/database/hackathon_db.sql (branche production), nettoyé :
+// - noms de relations explicites
+// - clés étrangères typées
+// - colonnes manquantes ajoutées (ex: challenge_submissions.submission_value)
+// - points des challenges en Int au lieu de VARCHAR
+//
+// Commandes :
+//   npm run db:generate
+//   npm run db:migrate
+//   npm run db:seed
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  organizer
+  participant
+  judge
+}
+
+enum UserStatus {
+  active
+  inactive
+}
+
+enum HackathonStatus {
+  active
+  inactive
+  draft
+}
+
+enum ChallengeDifficulty {
+  easy
+  medium
+  hard
+}
+
+enum SubmissionStatus {
+  active
+  rejected
+  pending
+}
+
+enum ProjectStatus {
+  ongoing
+  completed
+  validated
+  rejected
+}
+
+enum ParticipationStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum TokenType {
+  authentication
+  password_reset
+  email_verification
+  remember_me
+  api
+}
+
+model User {
+  id             Int        @id @default(autoincrement())
+  username       String     @db.VarChar(100)
+  fullname       String     @db.VarChar(100)
+  school         String?    @db.VarChar(35)
+  email          String     @unique @db.VarChar(255)
+  password       String     @db.VarChar(255)
+  specialComp    String?    @map("special_comp") @db.VarChar(85)
+  ideaProject    String?    @map("idea_project") @db.Text
+  studyLevel     String?    @map("study_level") @db.VarChar(50)
+  number         String?    @db.VarChar(20)
+  role           UserRole   @default(participant)
+  profilePicture String?    @map("profile_picture") @db.VarChar(255)
+  bio            String?    @db.Text
+  githubUrl      String?    @map("github_url") @db.VarChar(255)
+  linkedinUrl    String?    @map("linkedin_url") @db.VarChar(255)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  status         UserStatus @default(active)
+
+  tokens                  UserToken[]
+  notifications           Notification[]
+  activityLogs            ActivityLog[]
+  securityLogs            SecurityLog[]
+  createdHackathons       Hackathon[]             @relation("HackathonCreator")
+  ledTeams                Team[]                  @relation("TeamLeader")
+  teamMemberships         TeamMember[]
+  hackathonParticipations HackathonParticipant[]
+  challengeSubmissions    ChallengeSubmission[]
+  challengeSolves         ChallengeSolve[]
+  validatedFlags          ValidatedFlag[]
+  userProgress            UserProgress[]
+  evaluations             Evaluation[]            @relation("EvaluationJudge")
+  messages                Message[]
+  topHacker               TopHacker?
+
+  @@index([role, status])
+  @@index([school, studyLevel])
+  @@map("users")
+}
+
+model UserToken {
+  id           Int       @id @default(autoincrement())
+  userId       Int       @map("user_id")
+  token        String    @unique @db.VarChar(255)
+  refreshToken String?   @map("refresh_token") @db.VarChar(255)
+  type         TokenType
+  expiresAt    DateTime  @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  used         Boolean   @default(false)
+  revoked      Boolean   @default(false)
+  userAgent    String?   @map("user_agent") @db.Text
+  ipAddress    String?   @map("ip_address") @db.VarChar(45)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type, expiresAt])
+  @@index([token, type])
+  @@map("user_tokens")
+}
+
+model Hackathon {
+  id             Int             @id @default(autoincrement())
+  name           String          @db.VarChar(255)
+  description    String          @db.Text
+  startDate      DateTime        @map("start_date")
+  endDate        DateTime        @map("end_date")
+  location       String?         @db.VarChar(255)
+  maxTeams       Int             @default(10) @map("max_teams")
+  maxTeamMembers Int             @default(4) @map("max_team_members")
+  rules          String          @db.Text
+  prizes         String?         @db.Text
+  createdById    Int             @map("created_by")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  status         HackathonStatus @default(active)
+
+  createdBy    User                   @relation("HackathonCreator", fields: [createdById], references: [id])
+  teams        Team[]
+  participants HackathonParticipant[]
+  challenges   Challenge[]
+  projects     Project[]
+  messages     Message[]
+
+  @@index([startDate, endDate])
+  @@index([location])
+  @@map("hackathons")
+}
+
+model Team {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(255)
+  hackathonId Int      @map("hackathon_id")
+  leaderId    Int      @map("leader_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  hackathon    Hackathon              @relation(fields: [hackathonId], references: [id])
+  leader       User                   @relation("TeamLeader", fields: [leaderId], references: [id])
+  members      TeamMember[]
+  participants HackathonParticipant[]
+  projects     Project[]
+
+  @@index([hackathonId])
+  @@index([leaderId])
+  @@map("teams")
+}
+
+model TeamMember {
+  id       Int      @id @default(autoincrement())
+  userId   Int      @map("user_id")
+  teamId   Int      @map("team_id")
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@index([teamId])
+  @@map("team_members")
+}
+
+model HackathonParticipant {
+  id                  Int                 @id @default(autoincrement())
+  userId              Int                 @map("user_id")
+  teamId              Int                 @map("team_id")
+  hackathonId         Int                 @map("hackathon_id")
+  participationStatus ParticipationStatus @default(pending) @map("participation_status")
+  joinedAt            DateTime            @default(now()) @map("joined_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, hackathonId])
+  @@index([hackathonId])
+  @@index([teamId])
+  @@map("hackathon_participants")
+}
+
+model Challenge {
+  id          Int                 @id @default(autoincrement())
+  title       String              @db.VarChar(255)
+  type        String?             @db.VarChar(255)
+  points      Int                 @default(0)
+  description String              @db.Text
+  difficulty  ChallengeDifficulty
+  hackathonId Int                 @map("hackathon_id")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  createdBy   String              @map("created_by") @db.VarChar(20)
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  hackathon    Hackathon             @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  submissions  ChallengeSubmission[]
+  solves       ChallengeSolve[]
+  flags        Flag[]
+  technologies ChallengeTechnology[]
+  projects     Project[]
+  userProgress UserProgress[]
+
+  @@index([hackathonId])
+  @@index([createdBy])
+  @@map("challenges")
+}
+
+model ChallengeSubmission {
+  id              Int              @id @default(autoincrement())
+  userId          Int              @map("user_id")
+  challengeId     Int              @map("challenge_id")
+  submissionValue String?          @map("submission_value") @db.LongText
+  status          SubmissionStatus @default(pending)
+  points          Int              @default(0)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([challengeId, userId])
+  @@index([status, userId, points])
+  @@map("challenge_submissions")
+}
+
+model ChallengeSolve {
+  solveId     Int      @id @default(autoincrement()) @map("solve_id")
+  userId      Int      @map("user_id")
+  challengeId Int      @map("challenge_id")
+  solvedAt    DateTime @default(now()) @map("solved_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId])
+  @@index([challengeId])
+  @@map("challenge_solves")
+}
+
+model Flag {
+  id          Int     @id @default(autoincrement())
+  challengeId Int     @map("challenge_id")
+  name        String  @db.VarChar(255)
+  /// En production, stocker un hash (bcrypt/argon2), jamais la valeur en clair.
+  value       String  @db.VarChar(255)
+  points      Int     @default(0)
+  description String? @db.Text
+
+  challenge      Challenge       @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  validatedFlags ValidatedFlag[]
+
+  @@unique([challengeId, name])
+  @@unique([challengeId, value])
+  @@map("flags")
+}
+
+model ValidatedFlag {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  flagId      Int      @map("flag_id")
+  validatedAt DateTime @default(now()) @map("validated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flag Flag @relation(fields: [flagId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, flagId])
+  @@index([flagId])
+  @@map("validated_flags")
+}
+
+model Technology {
+  id   Int    @id @default(autoincrement())
+  name String @unique @db.VarChar(100)
+
+  challenges ChallengeTechnology[]
+
+  @@map("technologies")
+}
+
+model ChallengeTechnology {
+  challengeId  Int @map("challenge_id")
+  technologyId Int @map("technology_id")
+
+  challenge  Challenge  @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  technology Technology @relation(fields: [technologyId], references: [id], onDelete: Cascade)
+
+  @@id([challengeId, technologyId])
+  @@index([technologyId])
+  @@map("challenge_technologies")
+}
+
+model Project {
+  id                  Int           @id @default(autoincrement())
+  name                String        @db.VarChar(255)
+  description         String        @db.Text
+  status              ProjectStatus @default(ongoing)
+  repositoryUrl       String?       @map("repository_url") @db.VarChar(255)
+  demoUrl             String?       @map("demo_url") @db.VarChar(255)
+  documentationUrl    String?       @map("documentation_url") @db.VarChar(255)
+  teamId              Int           @map("team_id")
+  hackathonId         Int           @map("hackathon_id")
+  challengeId         Int           @map("challenge_id")
+  technologies        String?       @db.Text
+  score               Int?
+  judgesComments      String?       @map("judges_comments") @db.Text
+  evaluationCriteria  String?       @map("evaluation_criteria") @db.Text
+  version             String?       @default("1.0") @db.VarChar(50)
+  ruleCompliance      Boolean       @default(true) @map("rule_compliance")
+  securityIssues      String?       @map("security_issues") @db.Text
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  hackathon   Hackathon    @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  challenge   Challenge    @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  evaluations Evaluation[]
+
+  @@index([hackathonId])
+  @@index([status, score])
+  @@index([teamId, hackathonId])
+  @@index([challengeId])
+  @@map("projects")
+}
+
+model Evaluation {
+  id        Int      @id @default(autoincrement())
+  projectId Int      @map("project_id")
+  judgeId   Int      @map("judge_id")
+  score     Int
+  comments  String?  @db.Text
+  criteria  String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  judge   User    @relation("EvaluationJudge", fields: [judgeId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([judgeId])
+  @@map("evaluations")
+}
+
+model Notification {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  message    String   @db.Text
+  readStatus Boolean  @default(false) @map("read_status")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model ActivityLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?     @map("user_id")
+  action    String   @db.VarChar(255)
+  description String? @db.Text
+  data      String?  @db.Text
+  ipAddress String?  @map("ip_address") @db.VarChar(45)
+  userAgent String?  @map("user_agent") @db.Text
+  level     String?  @default("info") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action, level])
+  @@map("activity_logs")
+}
+
+model SecurityLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  eventType String   @map("event_type") @db.VarChar(50)
+  ipAddress String   @map("ip_address") @db.VarChar(45)
+  userAgent String   @map("user_agent") @db.Text
+  details   String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([eventType])
+  @@index([ipAddress, createdAt])
+  @@map("security_logs")
+}
+
+model Message {
+  id          Int      @id @default(autoincrement())
+  authorId    Int      @map("auteur_id")
+  hackathonId Int      @map("hackathon_id")
+  message     String   @db.Text
+  sentAt      DateTime @default(now()) @map("date_envoi")
+
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
+  @@index([authorId])
+  @@index([hackathonId])
+  @@map("messages")
+}
+
+model UserProgress {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  challengeId  Int      @map("challenge_id")
+  startDate    DateTime @default(now()) @map("start_date")
+  lastUpdated  DateTime @updatedAt @map("last_updated")
+  status       String?  @default("ongoing") @db.VarChar(50)
+  progressData Json?    @map("progress_data")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId])
+  @@index([challengeId])
+  @@map("user_progress")
+}
+
+model TopHacker {
+  ranking     Int      @id
+  userId      Int      @unique @map("user_id")
+  username    String   @db.VarChar(50)
+  points      Int
+  lastUpdated DateTime @default(now()) @updatedAt @map("last_updated")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("top_hackers")
+}

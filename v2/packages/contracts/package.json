@@ -1,0 +1,23 @@
+{
+  "name": "@esgishub/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Schémas et types partagés entre l'API NestJS et le frontend Next.js",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

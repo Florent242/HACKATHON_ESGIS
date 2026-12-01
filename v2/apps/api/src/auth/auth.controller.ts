@@ -1,0 +1,145 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Request, Response } from 'express';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { AuthResult, AuthService } from './auth.service';
+import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+
+const REFRESH_COOKIE = 'refresh_token';
+const ACCESS_COOKIE = 'access_token';
+
+@ApiTags('auth')
+@Controller('auth')
+export class AuthController {
+  constructor(
+    private readonly authService: AuthService,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Post('register')
+  @ApiOperation({ summary: 'Créer un compte participant' })
+  @ApiResponse({ status: 201, description: 'Compte créé' })
+  @ApiResponse({ status: 409, description: 'Email ou username déjà utilisé' })
+  async register(
+    @Body() dto: RegisterDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.register(dto, this.metaFrom(req));
+    this.setAuthCookies(res, result);
+
+    return {
+      success: true,
+      user: result.user,
+      accessToken: result.accessToken,
+    };
+  }
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Se connecter avec un email ou un username' })
+  @ApiResponse({ status: 200, description: 'Connexion réussie' })
+  @ApiResponse({ status: 401, description: 'Identifiants incorrects' })
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.login(dto, this.metaFrom(req));
+    this.setAuthCookies(res, result);
+
+    return {
+      success: true,
+      user: result.user,
+      accessToken: result.accessToken,
+    };
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Renouveler les tokens avec le refresh token' })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.refresh(
+      req.cookies?.[REFRESH_COOKIE],
+      this.metaFrom(req),
+    );
+    this.setAuthCookies(res, result);
+
+    return { success: true, user: result.user };
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Révoquer le refresh token et supprimer les cookies' })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.authService.logout(req.cookies?.[REFRESH_COOKIE]);
+    this.clearAuthCookies(res);
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Profil de l'utilisateur connecté" })
+  async me(@CurrentUser() user: { id: number }) {
+    return {
+      success: true,
+      user: await this.authService.me(user.id),
+    };
+  }
+
+  private setAuthCookies(res: Response, result: AuthResult): void {
+    const secure = this.config.get<boolean>('COOKIE_SECURE', false);
+
+    res.cookie(ACCESS_COOKIE, result.accessToken, {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: result.accessMaxAgeMs,
+    });
+
+    res.cookie(REFRESH_COOKIE, result.refreshToken, {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/api/auth',
+      maxAge: result.refreshMaxAgeMs,
+    });
+  }
+
+  private clearAuthCookies(res: Response): void {
+    res.clearCookie(ACCESS_COOKIE, { path: '/' });
+    res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
+  }
+
+  private metaFrom(req: Request) {
+    return {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+  }
+}
