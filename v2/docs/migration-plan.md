@@ -48,24 +48,25 @@ Migration progressive de type **Strangler Fig** :
 
 ## Phase 3 — Hackathons & équipes
 
-- [ ] CRUD hackathons + phases
-- [ ] inscriptions participants
-- [ ] équipes, membres, invitations, leader
-- [ ] stats hackathon
+- [x] CRUD hackathons (phases à venir)
+- [x] inscriptions participants
+- [x] équipes, membres, leader (invitations par email/username)
+- [x] stats hackathon (compteurs équipes/participants/challenges/projets)
+- [x] classement du hackathon
 
 ## Phase 4 — Challenges & soumissions
 
-- [ ] CRUD challenges
-- [ ] flags / validation
-- [ ] soumissions dev et sécurité
-- [ ] scoring et leaderboard
+- [x] CRUD challenges + technologies
+- [x] flags / validation (anti-double validation)
+- [x] soumissions dev et sécurité (revue juge/organisateur)
+- [x] scoring et leaderboard (un crédit par utilisateur et challenge)
 - [ ] exécution de code asynchrone
 
 ## Phase 5 — Projets & évaluations
 
-- [ ] soumission de projet
-- [ ] évaluations juges
-- [ ] moyennes et classement
+- [x] soumission de projet
+- [x] évaluations juges (une par juge et par projet)
+- [x] moyennes et classement
 - [ ] téléchargements de livrables
 
 ## Phase 6 — Admin, notifications, logs

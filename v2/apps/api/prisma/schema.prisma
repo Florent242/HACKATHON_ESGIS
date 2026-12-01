@@ -94,15 +94,16 @@ model User {
   notifications           Notification[]
   activityLogs            ActivityLog[]
   securityLogs            SecurityLog[]
-  createdHackathons       Hackathon[]             @relation("HackathonCreator")
-  ledTeams                Team[]                  @relation("TeamLeader")
+  createdHackathons       Hackathon[]            @relation("HackathonCreator")
+  createdChallenges       Challenge[]            @relation("ChallengeCreator")
+  ledTeams                Team[]                 @relation("TeamLeader")
   teamMemberships         TeamMember[]
   hackathonParticipations HackathonParticipant[]
   challengeSubmissions    ChallengeSubmission[]
   challengeSolves         ChallengeSolve[]
   validatedFlags          ValidatedFlag[]
   userProgress            UserProgress[]
-  evaluations             Evaluation[]            @relation("EvaluationJudge")
+  evaluations             Evaluation[]           @relation("EvaluationJudge")
   messages                Message[]
   topHacker               TopHacker?
 
@@ -169,7 +170,7 @@ model Team {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  hackathon    Hackathon              @relation(fields: [hackathonId], references: [id])
+  hackathon    Hackathon              @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
   leader       User                   @relation("TeamLeader", fields: [leaderId], references: [id])
   members      TeamMember[]
   participants HackathonParticipant[]
@@ -221,10 +222,11 @@ model Challenge {
   difficulty  ChallengeDifficulty
   hackathonId Int                 @map("hackathon_id")
   createdAt   DateTime            @default(now()) @map("created_at")
-  createdBy   String              @map("created_by") @db.VarChar(20)
+  createdById Int?                @map("created_by")
   updatedAt   DateTime            @updatedAt @map("updated_at")
 
   hackathon    Hackathon             @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  createdBy    User?                 @relation("ChallengeCreator", fields: [createdById], references: [id], onDelete: SetNull)
   submissions  ChallengeSubmission[]
   solves       ChallengeSolve[]
   flags        Flag[]
@@ -233,7 +235,7 @@ model Challenge {
   userProgress UserProgress[]
 
   @@index([hackathonId])
-  @@index([createdBy])
+  @@index([createdById])
   @@map("challenges")
 }
 
@@ -324,28 +326,29 @@ model ChallengeTechnology {
 }
 
 model Project {
-  id                  Int           @id @default(autoincrement())
-  name                String        @db.VarChar(255)
-  description         String        @db.Text
-  status              ProjectStatus @default(ongoing)
-  repositoryUrl       String?       @map("repository_url") @db.VarChar(255)
-  demoUrl             String?       @map("demo_url") @db.VarChar(255)
-  documentationUrl    String?       @map("documentation_url") @db.VarChar(255)
-  teamId              Int           @map("team_id")
-  hackathonId         Int           @map("hackathon_id")
-  challengeId         Int           @map("challenge_id")
-  technologies        String?       @db.Text
-  score               Int?
-  judgesComments      String?       @map("judges_comments") @db.Text
-  evaluationCriteria  String?       @map("evaluation_criteria") @db.Text
-  version             String?       @default("1.0") @db.VarChar(50)
-  ruleCompliance      Boolean       @default(true) @map("rule_compliance")
-  securityIssues      String?       @map("security_issues") @db.Text
-  createdAt           DateTime      @default(now()) @map("created_at")
-  updatedAt           DateTime      @updatedAt @map("updated_at")
+  id                 Int           @id @default(autoincrement())
+  name               String        @db.VarChar(255)
+  description        String        @db.Text
+  status             ProjectStatus @default(ongoing)
+  repositoryUrl      String?       @map("repository_url") @db.VarChar(255)
+  demoUrl            String?       @map("demo_url") @db.VarChar(255)
+  documentationUrl   String?       @map("documentation_url") @db.VarChar(255)
+  teamId             Int           @map("team_id")
+  hackathonId        Int           @map("hackathon_id")
+  challengeId        Int           @map("challenge_id")
+  technologies       String?       @db.Text
+  score              Int?
+  judgesComments     String?       @map("judges_comments") @db.Text
+  evaluationCriteria String?       @map("evaluation_criteria") @db.Text
+  version            String?       @default("1.0") @db.VarChar(50)
+  ruleCompliance     Boolean       @default(true) @map("rule_compliance")
+  securityIssues     String?       @map("security_issues") @db.Text
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
 
-  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  hackathon   Hackathon    @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
   challenge   Challenge    @relation(fields: [challengeId], references: [id], onDelete: Cascade)
   evaluations Evaluation[]
 
@@ -368,6 +371,7 @@ model Evaluation {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   judge   User    @relation("EvaluationJudge", fields: [judgeId], references: [id], onDelete: Cascade)
 
+  @@unique([projectId, judgeId])
   @@index([projectId])
   @@index([judgeId])
   @@map("evaluations")
@@ -387,15 +391,15 @@ model Notification {
 }
 
 model ActivityLog {
-  id        Int      @id @default(autoincrement())
-  userId    Int?     @map("user_id")
-  action    String   @db.VarChar(255)
-  description String? @db.Text
-  data      String?  @db.Text
-  ipAddress String?  @map("ip_address") @db.VarChar(45)
-  userAgent String?  @map("user_agent") @db.Text
-  level     String?  @default("info") @db.VarChar(20)
-  createdAt DateTime @default(now()) @map("created_at")
+  id          Int      @id @default(autoincrement())
+  userId      Int?     @map("user_id")
+  action      String   @db.VarChar(255)
+  description String?  @db.Text
+  data        String?  @db.Text
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  userAgent   String?  @map("user_agent") @db.Text
+  level       String?  @default("info") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at")
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 

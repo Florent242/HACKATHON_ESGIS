@@ -129,7 +129,9 @@ Les mots de passe PHP (`$2y$`, bcrypt) sont vérifiés nativement par `bcryptjs`
 puis réécrits en `$2b$` au premier login réussi. Aucun utilisateur existant
 n'est perdu lors de la migration.
 
-## Endpoints du scaffold
+## Endpoints
+
+### Socle
 
 | Méthode | Route | Accès |
 |---|---|---|
@@ -144,6 +146,76 @@ n'est perdu lors de la migration.
 | GET | `/api/users` | admin |
 | GET | `/api/users/:id` | soi-même ou admin |
 
+### Hackathons
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/hackathons` | public (filtres `status`, `search`, pagination) |
+| GET | `/api/hackathons/:id` | public |
+| GET | `/api/hackathons/:id/leaderboard` | public |
+| GET | `/api/hackathons/:id/participants` | créateur ou admin |
+| POST | `/api/hackathons` | admin / organisateur |
+| PATCH | `/api/hackathons/:id` | créateur ou admin |
+| DELETE | `/api/hackathons/:id` | créateur ou admin |
+
+### Équipes
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/teams` | authentifié (filtre `hackathonId`, `search`) |
+| GET | `/api/teams/:id` | authentifié |
+| POST | `/api/teams` | authentifié (devient leader) |
+| PATCH | `/api/teams/:id` | leader ou admin |
+| DELETE | `/api/teams/:id` | leader ou admin |
+| POST | `/api/teams/:id/members` | leader ou admin (`identifier` = email/username) |
+| DELETE | `/api/teams/:id/members/:userId` | leader ou admin |
+| POST | `/api/teams/:id/leave` | membre non leader |
+
+### Challenges
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/challenges` | public (filtres `hackathonId`, `difficulty`, `type`, `search`) |
+| GET | `/api/challenges/:id` | public (valeurs des flags masquées) |
+| GET | `/api/challenges/:id/me` | authentifié (mes soumissions, flags, progression) |
+| POST | `/api/challenges/:id/submissions` | authentifié |
+| GET | `/api/challenges/:id/submissions` | juge, créateur ou admin |
+| PATCH | `/api/challenges/submissions/:submissionId` | juge, créateur ou admin |
+| GET | `/api/challenges/:id/flags` | créateur ou admin |
+| POST | `/api/challenges/:id/flags` | créateur ou admin |
+| POST | `/api/challenges/:id/flags/validate` | authentifié |
+| POST | `/api/challenges` | admin / organisateur |
+| PATCH | `/api/challenges/:id` | créateur ou admin |
+| DELETE | `/api/challenges/:id` | créateur ou admin |
+
+### Projets et évaluations
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/projects` | public (filtres `hackathonId`, `teamId`, `status`, `search`) |
+| GET | `/api/projects/:id` | public |
+| GET | `/api/projects/:id/evaluations` | authentifié |
+| POST | `/api/projects` | leader de l’équipe (ou admin) |
+| PATCH | `/api/projects/:id` | leader ou admin |
+| DELETE | `/api/projects/:id` | leader ou admin |
+| PATCH | `/api/projects/:id/status` | admin |
+| POST | `/api/projects/:id/evaluations` | juge ou admin |
+
+### Règles métier
+
+- **Une équipe par hackathon** : `HackathonParticipant` est unique par
+  `(userId, hackathonId)`. Créer une équipe inscrit automatiquement le leader
+  comme participant accepté.
+- **Taille d'équipe** : limitée par `hackathon.maxTeamMembers`.
+- **Nombre d'équipes** : limité par `hackathon.maxTeams`.
+- **Un projet par équipe et par hackathon**, et le challenge choisi doit
+  appartenir au même hackathon.
+- **Évaluation** : un juge ne peut avoir qu'une évaluation par projet
+  (`@@unique([projectId, judgeId])`), la réévaluation met à jour l'existante.
+  La note du projet est la moyenne arrondie des évaluations.
+- **Classement** : un utilisateur est crédité une seule fois par challenge,
+  même s'il l'a résolu par flag **et** par soumission validée.
+
 ## Prisma
 
 Le schéma est basé sur `backend/database/hackathon_db.sql` de la branche
@@ -153,7 +225,12 @@ Le schéma est basé sur `backend/database/hackathon_db.sql` de la branche
 - `challenge_submissions.submission_value` ajouté (présent dans le code PHP
   mais absent du dump SQL) ;
 - `challenges.points` converti en `Int` ;
+- `challenges.created_by` converti en vraie clé étrangère `createdById` vers
+  `users` (nullable, `ON DELETE SET NULL`) ;
 - `user_progress.progress_data` converti en `Json` ;
+- cascades explicites sur les suppressions de hackathon → équipes, challenges,
+  projets, participants, messages ;
+- `@@unique([projectId, judgeId])` sur les évaluations ;
 - enums Prisma pour les rôles, statuts, difficultés et types de tokens.
 
 ### Migrer les données existantes
@@ -183,10 +260,12 @@ Le scaffold crée une base neuve. Pour reprendre les données de production :
 
 ## Prochaines étapes
 
-1. Modules `hackathons`, `teams`, `challenges`, `projects`, `evaluations`.
-2. Upload de fichiers (avatar, soumissions) via un storage abstrait.
-3. Exécution de code asynchrone (BullMQ + Piston **ou** Judge0).
-4. Notifications et logs d'activité.
+1. Upload de fichiers (avatar, soumissions) via un storage abstrait.
+2. Exécution de code asynchrone (BullMQ + Piston **ou** Judge0).
+3. Notifications et logs d'activité.
+4. Pages Next.js : hackathons, équipes, challenges, projets, leaderboard, admin.
+5. Tests e2e (supertest + Testcontainers, Playwright pour le front).
+6. Migration des données PHP vers le schéma v2.
 5. Pages Next.js : hackathons, dashboard, leaderboard, admin.
 6. Tests e2e (supertest + Testcontainers, Playwright pour le front).
 
