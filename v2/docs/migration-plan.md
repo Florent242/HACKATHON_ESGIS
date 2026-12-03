@@ -45,7 +45,8 @@ Migration progressive de type **Strangler Fig** :
 - [x] disponibilité email / username + session `auth/check`
 - [ ] vérification email / OTP
 - [x] liste admin + changement de rôle
-- [ ] tests e2e automatisés (scénarios manuels validés)
+- [x] test de fumée e2e (`npm run test:smoke`, 66 vérifications)
+- [ ] suite Jest/Supertest + Playwright
 
 ## Phase 3 — Hackathons & équipes
 

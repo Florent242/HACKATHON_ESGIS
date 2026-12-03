@@ -19,7 +19,8 @@
     "db:seed": "cd apps/api && npx dotenv -e ../../.env -- tsx prisma/seed.ts",
     "db:studio": "cd apps/api && npx dotenv -e ../../.env -- prisma studio",
     "lint": "npm run lint --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "test:smoke": "bash scripts/smoke.sh"
   },
   "engines": {
     "node": ">=20.18"

@@ -110,8 +110,28 @@ npm run dev:web   # http://localhost:3000
 | `npm run db:generate` | Génère le client Prisma |
 | `npm run db:migrate -- --name <nom>` | Crée une migration |
 | `npm run db:deploy` | Applique les migrations en production |
-| `npm run db:seed` | Seed admin + technologies |
+| `npm run db:seed` | Seed admin, organisateur, juge, participant + technologies |
 | `npm run db:studio` | Prisma Studio |
+| `npm run test:smoke` | Test de fumée e2e de l'API (voir ci-dessous) |
+
+### Test de fumée
+
+`scripts/smoke.sh` valide les parcours critiques sur une API démarrée :
+inscription/connexion, hackathon, challenge et flag (anti-double crédit),
+équipes et invitations, phases et qualifications, ressources, chat, projets
+et évaluations, livrables et avatar, notifications, RBAC et réinitialisation
+de mot de passe.
+
+```bash
+npm run db:deploy && npm run db:seed
+npm run build:api && npm run start:prod --workspace @esgishub/api &
+API_LOG=/tmp/esg-api.log npm run test:smoke
+```
+
+Le script crée ses propres comptes et données (suffixe horodaté) : il est
+rejouable sans réinitialiser la base. `API_LOG` est optionnel ; sans lui, le
+scénario de réinitialisation de mot de passe est sauté (le lien est journalisé
+par l'API). Prérequis : `curl`, `jq` et les comptes admin/juge du seed.
 
 ## Authentification
 
