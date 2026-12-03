@@ -46,7 +46,8 @@ Migration progressive de type **Strangler Fig** :
 - [ ] vérification email / OTP
 - [x] liste admin + changement de rôle
 - [x] test de fumée e2e (`npm run test:smoke`, 66 vérifications)
-- [ ] suite Jest/Supertest + Playwright
+- [x] suite Jest/Supertest + Testcontainers (`npm run test:e2e`)
+- [x] tests navigateur Playwright (`npm run test:e2e:web`)
 
 ## Phase 3 — Hackathons & équipes
 
@@ -75,6 +76,7 @@ Migration progressive de type **Strangler Fig** :
 - [x] évaluations juges (une par juge et par projet)
 - [x] moyennes et classement
 - [x] livrables de projet (upload, liste, suppression)
+- [x] stockage abstrait local / S3 (MinIO, Scaleway, R2) avec bucket auto-créé
 
 ## Phase 6 — Admin, notifications, logs
 
@@ -90,11 +92,13 @@ Migration progressive de type **Strangler Fig** :
 
 Ordre de bascule recommandé :
 
-1. pages publiques : accueil, hackathons, leaderboard, sponsors, ressources ;
-2. auth ;
-3. dashboard participant ;
-4. challenges + éditeur de code ;
-5. admin.
+1. [x] pages publiques : accueil, hackathons, équipes, challenges, projets,
+   leaderboard, ressources ;
+2. [x] auth (login, register) et protection des routes ;
+3. [x] dashboard participant et profil ;
+4. [x] challenges + éditeur/exécuteur de code ;
+5. [x] admin (utilisateurs, équipes, soumissions, activité) ;
+6. [x] tests de fumée Playwright.
 
 ## Critères de sortie
 

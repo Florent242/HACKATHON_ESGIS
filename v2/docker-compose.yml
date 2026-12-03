@@ -18,6 +18,25 @@ services:
       timeout: 5s
       retries: 20
 
+  minio:
+    image: quay.io/minio/minio:latest
+    container_name: esgishub-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: esgishub
+      MINIO_ROOT_PASSWORD: esgishub-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   redis:
     image: redis:7-alpine
     container_name: esgishub-redis
@@ -38,3 +57,4 @@ services:
 volumes:
   mysql_data:
   redis_data:
+  minio_data:

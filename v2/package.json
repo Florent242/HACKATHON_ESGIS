@@ -20,9 +20,20 @@
     "db:studio": "cd apps/api && npx dotenv -e ../../.env -- prisma studio",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:smoke": "bash scripts/smoke.sh"
+    "test:smoke": "bash scripts/smoke.sh",
+    "test:e2e": "npm run test:e2e --workspace @esgishub/api",
+    "test:e2e:web": "npm run test:e2e --workspace @esgishub/web"
   },
   "engines": {
     "node": ">=20.18"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.17",
+    "@babel/preset-env": "^7.29.17",
+    "@jest/transform": "^29.7.0",
+    "@jest/types": "^29.6.3",
+    "babel-jest": "^29.7.0",
+    "jest-util": "^29.7.0",
+    "ts-jest": "^29.4.15"
   }
 }

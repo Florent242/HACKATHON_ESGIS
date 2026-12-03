@@ -12,11 +12,14 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  const isFormData =
+    typeof FormData !== 'undefined' && init.body instanceof FormData;
+
   const response = await fetch(path, {
     ...init,
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(init.headers ?? {}),
     },
   });
@@ -27,11 +30,20 @@ export async function apiFetch<T>(
     : null;
 
   if (!response.ok) {
+    const message =
+      body?.message ??
+      (Array.isArray(body?.message) ? body.message.join(', ') : null) ??
+      `Erreur HTTP ${response.status}`;
     throw new ApiError(
-      body?.message ?? `Erreur HTTP ${response.status}`,
+      Array.isArray(message) ? message.join(', ') : message,
       response.status,
     );
   }
 
   return body as T;
+}
+
+/** Envoi multipart (avatar, livrable) : pas de Content-Type manuel. */
+export function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  return apiFetch<T>(path, { method: 'POST', body: form });
 }

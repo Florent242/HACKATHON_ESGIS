@@ -5,9 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
-import { unlink } from 'node:fs/promises';
 import { PrismaService } from '../prisma/prisma.service';
-import { resolveUploadFile } from '../common/utils/upload-path';
+import { StorageService } from '../common/storage/storage.service';
 
 export interface Actor {
   id: number;
@@ -34,20 +33,18 @@ const DELIVERABLE_MIME = new Set([
   ...IMAGE_MIME,
 ]);
 
-function publicUrl(file: Express.Multer.File): string {
-  return `/uploads/${file.filename}`;
-}
-
 @Injectable()
 export class UploadsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   async updateAvatar(userId: number, file: Express.Multer.File | undefined) {
     if (!file) {
       throw new BadRequestException('Aucun fichier reçu');
     }
     if (!IMAGE_MIME.has(file.mimetype)) {
-      await this.safeUnlink(file.path);
       throw new BadRequestException(
         'Format non supporté. Utilisez JPEG, PNG, WEBP ou GIF.',
       );
@@ -59,26 +56,32 @@ export class UploadsService {
     });
 
     if (!user) {
-      await this.safeUnlink(file.path);
       throw new NotFoundException('Utilisateur introuvable');
     }
 
-    // Nettoie l'ancien avatar local s'il existe.
-    if (user.profilePicture?.startsWith('/uploads/')) {
-      await this.safeUnlink(
-        resolveUploadFile(user.profilePicture.replace('/uploads/', '')),
-      );
-    }
+    const stored = await this.storage.save({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimetype: file.mimetype,
+      folder: 'avatars',
+    });
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: userId },
-      data: { profilePicture: publicUrl(file) },
+      data: { profilePicture: stored.url },
       select: {
         id: true,
         username: true,
         profilePicture: true,
       },
     });
+
+    // L'ancien avatar n'est supprimé qu'après la mise à jour réussie.
+    if (user.profilePicture) {
+      await this.storage.remove(user.profilePicture);
+    }
+
+    return updated;
   }
 
   async addProjectAttachment(
@@ -90,7 +93,6 @@ export class UploadsService {
       throw new BadRequestException('Aucun fichier reçu');
     }
     if (!DELIVERABLE_MIME.has(file.mimetype)) {
-      await this.safeUnlink(file.path);
       throw new BadRequestException(
         'Format non supporté. Utilisez PDF, ZIP, Office, image ou texte.',
       );
@@ -102,29 +104,31 @@ export class UploadsService {
     });
 
     if (!project) {
-      await this.safeUnlink(file.path);
       throw new NotFoundException('Projet introuvable');
     }
 
-    if (
-      actor.role !== UserRole.admin &&
-      project.team.leaderId !== actor.id
-    ) {
-      await this.safeUnlink(file.path);
+    if (actor.role !== UserRole.admin && project.team.leaderId !== actor.id) {
       throw new ForbiddenException(
         "Seul le leader de l'équipe ou un administrateur peut déposer un livrable",
       );
     }
+
+    const stored = await this.storage.save({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimetype: file.mimetype,
+      folder: 'deliverables',
+    });
 
     return this.prisma.projectAttachment.create({
       data: {
         projectId,
         uploadedById: actor.id,
         originalName: file.originalname,
-        storedName: file.filename,
+        storedName: stored.key,
         mimeType: file.mimetype,
         size: file.size,
-        url: publicUrl(file),
+        url: stored.url,
       },
     });
   }
@@ -173,14 +177,6 @@ export class UploadsService {
     }
 
     await this.prisma.projectAttachment.delete({ where: { id } });
-    await this.safeUnlink(resolveUploadFile(attachment.storedName));
-  }
-
-  private async safeUnlink(path: string): Promise<void> {
-    try {
-      await unlink(path);
-    } catch {
-      // Fichier déjà absent : rien à faire.
-    }
+    await this.storage.remove(attachment.url);
   }
 }

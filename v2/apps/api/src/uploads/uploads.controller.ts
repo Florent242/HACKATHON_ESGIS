@@ -19,31 +19,15 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { diskStorage } from 'multer';
-import { randomBytes } from 'node:crypto';
-import { extname } from 'node:path';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   AuthenticatedUser,
   CurrentUser,
 } from '../common/decorators/current-user.decorator';
-import { getUploadDir } from '../common/utils/upload-path';
 import { UploadsService } from './uploads.service';
 
-const storage = diskStorage({
-  destination: (_req, _file, callback) => {
-    try {
-      callback(null, getUploadDir());
-    } catch (error) {
-      callback(error as Error, '');
-    }
-  },
-  filename: (_req, file, callback) => {
-    const extension = extname(file.originalname).slice(0, 12);
-    callback(null, `${Date.now()}-${randomBytes(8).toString('hex')}${extension}`);
-  },
-});
-
+// `memoryStorage` (comportement par défaut de Multer) : le buffer est transmis
+// à StorageService, qui choisit disque local ou S3.
 @ApiTags('uploads')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -54,7 +38,6 @@ export class UploadsController {
   @Post('uploads/avatar')
   @UseInterceptors(
     FileInterceptor('file', {
-      storage,
       limits: { fileSize: 2 * 1024 * 1024 },
     }),
   )
@@ -81,7 +64,6 @@ export class UploadsController {
   @Post('projects/:projectId/attachments')
   @UseInterceptors(
     FileInterceptor('file', {
-      storage,
       limits: { fileSize: 20 * 1024 * 1024 },
     }),
   )

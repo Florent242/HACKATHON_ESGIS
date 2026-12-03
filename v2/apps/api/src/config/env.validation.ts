@@ -35,6 +35,18 @@ const envSchema = z.object({
   JUDGE0_API_KEY: z.string().optional(),
   PISTON_URL: z.string().optional(),
   UPLOAD_DIR: z.string().default('./var/uploads'),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  S3_ENDPOINT: z.string().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  S3_PUBLIC_URL: z.string().optional(),
+  S3_PREFIX: z.string().default('uploads'),
 });
 
 export type Env = z.infer<typeof envSchema>;

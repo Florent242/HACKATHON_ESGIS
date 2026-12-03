@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
         source: '/api/:path*',
         destination: `${apiUrl}/api/:path*`,
       },
+      {
+        // Fichiers servis par le stockage local (STORAGE_DRIVER=local).
+        source: '/uploads/:path*',
+        destination: `${apiUrl}/uploads/:path*`,
+      },
     ];
   },
 };

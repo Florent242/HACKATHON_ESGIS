@@ -15,7 +15,9 @@ intact à la racine du dépôt et sert de référence pendant la migration.
 | Frontend | Next.js 15 (App Router) + React 19 + Tailwind CSS 4 |
 | Types partagés | `@esgishub/contracts` (Zod) |
 | File d'attente | BullMQ + Redis (exécution de code, tâches async) |
-| Infra locale | Docker Compose (MySQL + Redis) |
+| Stockage fichiers | Disque local ou S3 / MinIO / Scaleway / R2 (`StorageService`) |
+| Tests | Jest + Supertest + Testcontainers (API), Playwright (web) |
+| Infra locale | Docker Compose (MySQL + Redis + MinIO) |
 
 ## Arborescence
 
@@ -63,16 +65,19 @@ Renseigner `JWT_ACCESS_SECRET` et `JWT_REFRESH_SECRET` dans `.env`.
 ### 2. Base de données et Redis
 
 ```bash
-docker compose up -d mysql redis
+docker compose up -d mysql redis minio
 ```
 
-MySQL est exposé sur `localhost:3307` et Redis sur `localhost:6380` (ports
-décalés pour ne pas entrer en conflit avec un MySQL ou un Redis déjà installé
-sur la machine). Avec :
+MySQL est exposé sur `localhost:3307`, Redis sur `localhost:6380` et MinIO sur
+`localhost:9000` (console sur `localhost:9001`). Les ports sont décalés pour ne
+pas entrer en conflit avec des services déjà installés sur la machine. Avec :
 
 - base : `hackathon_db`
 - utilisateur : `hackuser`
 - mot de passe : `hackpass`
+
+MinIO utilise `esgishub` / `esgishub-secret` et le bucket `esgishub` est créé
+automatiquement au démarrage de l'API en mode S3.
 
 Ces ports sont ceux de `.env.example`. Si vous préférez `3306` / `6379`,
 modifiez `docker-compose.yml` **et** `DATABASE_URL` / `REDIS_URL`.
@@ -113,7 +118,37 @@ npm run dev:web   # http://localhost:3000
 | `npm run db:deploy` | Applique les migrations en production |
 | `npm run db:seed` | Seed admin, organisateur, juge, participant + technologies |
 | `npm run db:studio` | Prisma Studio |
+| `npm test` | Tests unitaires Jest (API) |
+| `npm run test:e2e` | Tests e2e API (Jest + Supertest + Testcontainers) |
+| `npm run test:e2e:web` | Tests e2e navigateur (Playwright) |
 | `npm run test:smoke` | Test de fumée e2e de l'API (voir ci-dessous) |
+
+### Tests automatisés
+
+**API — Jest + Supertest + Testcontainers**
+
+```bash
+npm run test:e2e
+```
+
+La suite démarre elle-même deux conteneurs jetables (MySQL 8.4 et Redis 7),
+applique les migrations Prisma, lance un faux moteur Piston puis exerce l'API
+avec Supertest : auth et sessions, hackathons, équipes et invitations,
+challenges et flags, projets et évaluations, uploads locaux, exécution
+asynchrone BullMQ, administration et erreurs HTTP. Les conteneurs sont
+supprimés à la fin. Prérequis : Docker et les images `mysql:8.4` /
+`redis:7-alpine` (ou un accès réseau pour les tirer).
+
+**Web — Playwright**
+
+```bash
+npm run test:e2e:web
+```
+
+Playwright démarre Next.js si nécessaire (`reuseExistingServer`) et vérifie les
+parcours publics : accueil, navigation, filtres, validation des formulaires et
+protection du dashboard. Le navigateur système Chrome est utilisé s'il est
+présent ; sinon installer Chromium avec `npx playwright install chromium`.
 
 ### Test de fumée
 
@@ -258,8 +293,18 @@ n'est perdu lors de la migration.
 | DELETE | `/api/attachments/:id` | auteur, leader ou admin |
 | POST | `/api/uploads/avatar` | authentifié (multipart, 2 Mo) |
 
-Les fichiers sont servis sur `/uploads/<fichier>` et stockés dans
-`UPLOAD_DIR` (`./var/uploads` par défaut, ignoré par Git).
+Les fichiers passent par `StorageService`, qui choisit le backend avec
+`STORAGE_DRIVER` :
+
+- `local` (défaut) : écriture dans `UPLOAD_DIR` (`./var/uploads`, ignoré par
+  Git) et service sur `/uploads/<fichier>` ;
+- `s3` : envoi vers un bucket compatible S3 (MinIO, Scaleway, Cloudflare R2,
+  AWS). Le bucket est créé au démarrage s'il n'existe pas et une politique de
+  lecture publique est appliquée sur le préfixe `S3_PREFIX`.
+
+En mode S3, renseigner `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
+`S3_SECRET_ACCESS_KEY` et éventuellement `S3_PUBLIC_URL`. Les URLs stockées en
+base restent directement consommables par le frontend.
 
 ### Phases, scores et qualifications
 
@@ -384,6 +429,32 @@ PISTON_URL=http://localhost:2000 npm run dev:api
   challenge, flag, soumission, projet, évaluation) alimentent `activity_logs`
   et les événements sensibles `security_logs`.
 
+## Frontend Next.js
+
+Le frontend consomme l'API via un rewrite `/api/*` (cookies `httpOnly`
+transmis automatiquement) et un rewrite `/uploads/*` pour le stockage local.
+
+| Route | Contenu |
+|---|---|
+| `/` | Accueil et accès aux sections |
+| `/hackathons` | Liste filtrable des hackathons |
+| `/hackathons/[id]` | Détail : aperçu, équipes, classement, ressources, discussion |
+| `/teams` | Annuaire des équipes |
+| `/teams/[id]` | Membres, code d'invitation, demandes, leadership |
+| `/challenges` | Catalogue des challenges |
+| `/challenges/[id]` | Énoncé, flags, soumissions et exécuteur de code |
+| `/projects` | Projets et formulaire de soumission |
+| `/projects/[id]` | Livrables, évaluations, statut |
+| `/leaderboard` | Top hackers et classement par hackathon |
+| `/dashboard` | Tableau de bord participant (protégé) |
+| `/profile` | Édition du profil et avatar (protégé) |
+| `/admin` | Console admin (rôle `admin`) |
+| `/login`, `/register` | Authentification |
+
+Les composants partagés (`components/ui.tsx`, `site-header.tsx`,
+`auth-guard.tsx`) et les hooks (`lib/hooks.ts`, `lib/api.ts`) centralisent le
+chargement, les mutations, les alertes et la protection des routes.
+
 ## Prisma
 
 Le schéma est basé sur `backend/database/hackathon_db.sql` de la branche
@@ -435,15 +506,16 @@ Le scaffold crée une base neuve. Pour reprendre les données de production :
   (Judge0/Piston) ; en production, lancer le worker dans un processus dédié
   (`EXECUTION_WORKER_ONLY=true`) avec des quotas par utilisateur.
 - Les uploads sont limités en taille (2 Mo avatar, 20 Mo livrable) et en types
-  MIME, et servis depuis `/uploads`.
+  MIME. En production, utiliser `STORAGE_DRIVER=s3` avec un bucket privé en
+  écriture et public en lecture sur le seul préfixe `S3_PREFIX`.
 
-## Prochaines étapes
+## État des chantiers
 
-1. Pages Next.js : hackathons, équipes, challenges, projets, leaderboard,
-   dashboard, admin.
-2. Migration des données PHP vers le schéma v2 (script de reprise + vérifs).
-3. Tests automatisés : Jest/Supertest + Testcontainers et Playwright.
-4. Stockage objet (S3/MinIO) pour les uploads en production.
-5. Purge planifiée des `code_executions` anciennes (cron BullMQ).
+1. [x] Pages Next.js : hackathons, équipes, challenges, projets, leaderboard,
+   dashboard, admin, profil, inscription.
+2. [ ] Migration des données PHP vers le schéma v2 (script de reprise + vérifs).
+3. [x] Tests automatisés : Jest/Supertest + Testcontainers et Playwright.
+4. [x] Stockage objet (S3/MinIO) pour les uploads en production.
+5. [ ] Purge planifiée des `code_executions` anciennes (cron BullMQ).
 
 Voir `docs/migration-plan.md` pour le plan de bascule depuis le PHP.

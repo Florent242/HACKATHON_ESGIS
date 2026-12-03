@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { SiteHeader } from '@/components/site-header';
 
 export const metadata: Metadata = {
   title: 'EsgisHub — Challenges & Hackathons',
@@ -12,7 +13,13 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fr">
-      <body>{children}</body>
+      <body className="min-h-screen antialiased">
+        <SiteHeader />
+        {children}
+        <footer className="mt-20 border-t border-slate-800/80 py-8 text-center text-sm text-slate-600">
+          EsgisHub v2 — NestJS · Prisma · Next.js
+        </footer>
+      </body>
     </html>
   );
 }
