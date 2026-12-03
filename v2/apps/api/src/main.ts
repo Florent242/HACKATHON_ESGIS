@@ -57,10 +57,29 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
+  // Mode worker dedie : aucun port HTTP n'est ouvert, seuls les jobs BullMQ
+  // (et l'acces a la base) sont actifs.
+  if (config.get<boolean>('EXECUTION_WORKER_ONLY', false)) {
+    await app.init();
+    app.flushLogs();
+    Logger.log(
+      "Worker d'exécution démarré (file BullMQ uniquement, sans HTTP)",
+      'Bootstrap',
+    );
+    return;
+  }
+
   const port = config.get<number>('PORT', 4000);
   await app.listen(port);
   Logger.log(`API disponible sur http://localhost:${port}/api`, 'Bootstrap');
   Logger.log(`Swagger sur http://localhost:${port}/api/docs`, 'Bootstrap');
 }
 
-void bootstrap();
+void bootstrap().catch((error: unknown) => {
+  Logger.error(
+    error instanceof Error ? (error.stack ?? error.message) : String(error),
+    undefined,
+    'Bootstrap',
+  );
+  process.exit(1);
+});

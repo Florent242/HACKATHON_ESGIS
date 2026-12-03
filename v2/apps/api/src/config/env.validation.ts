@@ -24,6 +24,13 @@ const envSchema = z.object({
   APP_URL: z.string().default('http://localhost:3000'),
   MAIL_FROM: z.string().default('EsgisHub <no-reply@esgishub.local>'),
   SMTP_URL: z.string().optional(),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+  EXECUTION_DAILY_QUOTA: z.coerce.number().int().positive().default(50),
+  EXECUTION_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+  EXECUTION_WORKER_ONLY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   JUDGE0_URL: z.string().optional(),
   JUDGE0_API_KEY: z.string().optional(),
   PISTON_URL: z.string().optional(),

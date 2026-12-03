@@ -14,6 +14,7 @@ intact à la racine du dépôt et sert de référence pendant la migration.
 | Documentation | Swagger (`/api/docs`) |
 | Frontend | Next.js 15 (App Router) + React 19 + Tailwind CSS 4 |
 | Types partagés | `@esgishub/contracts` (Zod) |
+| File d'attente | BullMQ + Redis (exécution de code, tâches async) |
 | Infra locale | Docker Compose (MySQL + Redis) |
 
 ## Arborescence
@@ -294,15 +295,47 @@ Les fichiers sont servis sur `/uploads/<fichier>` et stockés dans
 
 ### Exécution de code
 
+L'exécution est **asynchrone** : l'API dépose un job BullMQ (Redis) et répond
+immédiatement, un worker interroge ensuite Judge0 ou Piston.
+
 | Méthode | Route | Accès |
 |---|---|---|
-| GET | `/api/execute/languages` | public |
-| POST | `/api/execute` | authentifié |
+| GET | `/api/execute/languages` | public (langages, moteur, quota) |
+| POST | `/api/execute` | authentifié → `202` + `execution.id` |
+| GET | `/api/execute/:id` | auteur ou admin |
+| GET | `/api/execute` | authentifié (historique, `limit` ≤ 50) |
+| GET | `/api/execute/quota` | authentifié (quota du jour) |
 
-`POST /api/execute` relaie le code vers Judge0 (`JUDGE0_URL`) ou Piston
-(`PISTON_URL`). Sans moteur configuré, l'API répond `503` avec un message
-explicite. Langages exposés : JavaScript, TypeScript, Python, Java, C, C++,
-PHP, Bash, Go, Rust.
+Cycle :
+
+1. `POST /api/execute` valide le DTO, vérifie le quota quotidien
+   (`EXECUTION_DAILY_QUOTA`, 50 par défaut) puis crée une ligne
+   `code_executions` au statut `queued` et publie le job.
+2. Le worker passe l'exécution en `running`, appelle le moteur avec un délai
+   maximum (`EXECUTION_TIMEOUT_MS`, 20 s) et enregistre `stdout`, `stderr`,
+   `output`, `exitCode`, `provider` et `durationMs`.
+3. Le client interroge `GET /api/execute/:id` jusqu'à `completed` ou `failed`
+   (le champ `error` explique l'échec).
+
+Sans moteur configuré, `POST /api/execute` répond `503` immédiatement. Quota
+dépassé : `429` avec l'heure de réinitialisation.
+
+**Worker dédié.** Le worker tourne dans le processus API par défaut. Pour
+l'isoler (recommandé en production) :
+
+```bash
+EXECUTION_WORKER_ONLY=true npm run start:prod --workspace @esgishub/api
+```
+
+Ce mode n'ouvre aucun port HTTP et ne consomme que la file BullMQ.
+
+**Sans moteur réel en développement** :
+
+```bash
+node scripts/mock-piston.js          # faux Piston sur :2000
+PISTON_URL=http://localhost:2000 npm run dev:api
+```
+
 
 ### Administration
 
@@ -398,19 +431,19 @@ Le scaffold crée une base neuve. Pour reprendre les données de production :
 - En production : `COOKIE_SECURE=true`, HTTPS obligatoire, `CORS_ORIGIN`
   limité au domaine du frontend.
 - Les flags CTF ne doivent pas être stockés en clair : prévoir un hash.
-- L'exécution de code (Piston/Judge0) doit rester isolée + file d'attente
-  BullMQ, jamais directement dans le processus API.
+- L'exécution de code passe par une file BullMQ et un moteur isolé
+  (Judge0/Piston) ; en production, lancer le worker dans un processus dédié
+  (`EXECUTION_WORKER_ONLY=true`) avec des quotas par utilisateur.
 - Les uploads sont limités en taille (2 Mo avatar, 20 Mo livrable) et en types
   MIME, et servis depuis `/uploads`.
 
 ## Prochaines étapes
 
-1. Exécution de code asynchrone (BullMQ + Piston/Judge0) et quotas par
-   utilisateur.
-2. Migration des données PHP vers le schéma v2 (script de reprise + vérifs).
-3. Tests automatisés : e2e API (supertest + Testcontainers) et Playwright.
-4. Pages Next.js : hackathons, équipes, challenges, projets, leaderboard,
+1. Pages Next.js : hackathons, équipes, challenges, projets, leaderboard,
    dashboard, admin.
-5. Stockage objet (S3/MinIO) pour les uploads en production.
+2. Migration des données PHP vers le schéma v2 (script de reprise + vérifs).
+3. Tests automatisés : Jest/Supertest + Testcontainers et Playwright.
+4. Stockage objet (S3/MinIO) pour les uploads en production.
+5. Purge planifiée des `code_executions` anciennes (cron BullMQ).
 
 Voir `docs/migration-plan.md` pour le plan de bascule depuis le PHP.

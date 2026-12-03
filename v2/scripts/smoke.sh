@@ -279,16 +279,37 @@ call GET /notifications -b "$TMPDIR_SMOKE/p1.jar"
 expect_json '.unreadCount' '0' 'aucune notification non lue'
 [[ "${UNREAD:-0}" -ge 1 ]] && ok 'notifications metier recues' || ko 'notifications metier recues'
 
-step '9. Execution de code'
+step '9. Execution de code asynchrone'
 call GET /execute/languages
 expect_code 200 'langages disponibles'
+PROVIDER=$(printf '%s' "$BODY" | jq -r .provider)
+
 call POST /execute -b "$TMPDIR_SMOKE/p1.jar" -H "$JSON" -d '{"language":"python","sourceCode":"print(1)"}'
-if [[ "$CODE" == '201' || "$CODE" == '200' ]]; then
-  ok "execution de code ($CODE)"
-elif [[ "$CODE" == '503' ]]; then
-  ok 'moteur non configure : 503 explicite'
+if [[ "$PROVIDER" == 'null' ]]; then
+  expect_code 503 'moteur non configure : 503 explicite'
 else
-  ko "execution de code (recu $CODE)"
+  expect_code 202 'execution acceptee dans la file (202)'
+  EXECUTION_ID=$(printf '%s' "$BODY" | jq -r .execution.id)
+  EXECUTION_STATUS=$(printf '%s' "$BODY" | jq -r .execution.status)
+  for _ in $(seq 1 40); do
+    [[ "$EXECUTION_STATUS" == 'completed' || "$EXECUTION_STATUS" == 'failed' ]] && break
+    sleep 0.3
+    call GET "/execute/$EXECUTION_ID" -b "$TMPDIR_SMOKE/p1.jar"
+    EXECUTION_STATUS=$(printf '%s' "$BODY" | jq -r .execution.status)
+  done
+  [[ "$EXECUTION_STATUS" == 'completed' ]] && ok "execution terminee par le worker ($PROVIDER)" \
+    || ko "execution terminee par le worker (statut $EXECUTION_STATUS)"
+
+  call GET "/execute/$EXECUTION_ID" -b "$TMPDIR_SMOKE/p2.jar"
+  expect_code 403 'execution illisible par un autre utilisateur'
+
+  call GET '/execute?limit=5' -b "$TMPDIR_SMOKE/p1.jar"
+  expect_code 200 'historique des executions'
+  expect_json '.items | length >= 1' 'true' 'execution presente dans l historique'
+
+  call GET /execute/quota -b "$TMPDIR_SMOKE/p1.jar"
+  expect_code 200 'quota d execution'
+  expect_json '.used >= 1' 'true' 'quota consomme'
 fi
 
 step '10. Reinitialisation de mot de passe'

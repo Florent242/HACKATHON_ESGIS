@@ -70,6 +70,13 @@ enum TokenType {
   api
 }
 
+enum ExecutionStatus {
+  queued
+  running
+  completed
+  failed
+}
+
 enum PhaseType {
   open
   qualification
@@ -115,6 +122,7 @@ model User {
   teamAdhesions           TeamAdhesion[]           @relation("AdhesionUser")
   ledAdhesions            TeamAdhesion[]           @relation("AdhesionLeader")
   projectAttachments      ProjectAttachment[]
+  codeExecutions          CodeExecution[]
   topHacker               TopHacker?
 
   @@index([role, status])
@@ -605,4 +613,29 @@ model Resource {
 
   @@index([hackathonId])
   @@map("ressources")
+}
+
+model CodeExecution {
+  id         Int             @id @default(autoincrement())
+  userId     Int             @map("user_id")
+  language   String          @db.VarChar(30)
+  sourceCode String          @map("source_code") @db.Text
+  stdin      String?         @db.Text
+  status     ExecutionStatus @default(queued)
+  stdout     String?         @db.Text
+  stderr     String?         @db.Text
+  output     String?         @db.Text
+  exitCode   Int?            @map("exit_code")
+  durationMs Int?            @map("duration_ms")
+  provider   String?         @db.VarChar(20)
+  error      String?         @db.Text
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+  finishedAt DateTime?       @map("finished_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("code_executions")
 }

@@ -66,7 +66,8 @@ Migration progressive de type **Strangler Fig** :
 - [x] scoring et leaderboard (un crédit par utilisateur et challenge)
 - [x] scores par phase + recalcul figé
 - [x] exécution de code synchrone (Judge0/Piston, 503 si non configuré)
-- [ ] exécution de code asynchrone (BullMQ)
+- [x] exécution de code asynchrone (BullMQ + Judge0/Piston) + quota quotidien
+- [ ] purge planifiée de l'historique d'exécution
 
 ## Phase 5 — Projets & évaluations
 
