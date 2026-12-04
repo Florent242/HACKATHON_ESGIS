@@ -12,7 +12,19 @@ module.exports = {
         tsconfig: '<rootDir>/tsconfig.json',
       },
     ],
+    // @nestjs/bullmq est publié en ESM : Babel le convertit pour Jest.
+    '^.+\\.js$': [
+      'babel-jest',
+      {
+        presets: [
+          ['@babel/preset-env', { targets: { node: 'current' } }],
+        ],
+      },
+    ],
   },
+  transformIgnorePatterns: [
+    '/node_modules/(?!(@nestjs/bullmq|@nestjs/bull-shared)/)',
+  ],
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/main.ts',

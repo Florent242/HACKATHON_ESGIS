@@ -117,6 +117,7 @@ npm run dev:web   # http://localhost:3000
 | `npm run db:migrate -- --name <nom>` | Crée une migration |
 | `npm run db:deploy` | Applique les migrations en production |
 | `npm run db:seed` | Seed admin, organisateur, juge, participant + technologies |
+| `npm run db:migrate:php` | Importe les données de la base PHP (dry-run, reset, rapport) |
 | `npm run db:studio` | Prisma Studio |
 | `npm test` | Tests unitaires Jest (API) |
 | `npm run test:e2e` | Tests e2e API (Jest + Supertest + Testcontainers) |
@@ -136,8 +137,10 @@ applique les migrations Prisma, lance un faux moteur Piston puis exerce l'API
 avec Supertest : auth et sessions, hackathons, équipes et invitations,
 challenges et flags, projets et évaluations, uploads locaux, exécution
 asynchrone BullMQ, administration et erreurs HTTP. Les conteneurs sont
-supprimés à la fin. Prérequis : Docker et les images `mysql:8.4` /
-`redis:7-alpine` (ou un accès réseau pour les tirer).
+supprimés à la fin. Une suite dédiée démarre un MySQL source chargé depuis
+`backend/database/hackathon_db.sql` et des fixtures PHP, puis vérifie le
+dry-run, l'import réel et l'idempotence. Prérequis : Docker et les images
+`mysql:8.4` / `redis:7-alpine` (ou un accès réseau pour les tirer).
 
 **Web — Playwright**
 
@@ -361,6 +364,10 @@ Cycle :
    `output`, `exitCode`, `provider` et `durationMs`.
 3. Le client interroge `GET /api/execute/:id` jusqu'à `completed` ou `failed`
    (le champ `error` explique l'échec).
+4. Une purge planifiée (BullMQ Job Scheduler) supprime les exécutions
+   `completed` / `failed` plus anciennes que `CODE_EXECUTION_RETENTION_DAYS`
+   (30 j par défaut), toutes les `CODE_EXECUTION_PURGE_INTERVAL_HOURS` (6 h).
+   Mettre la rétention à `0` désactive la purge.
 
 Sans moteur configuré, `POST /api/execute` répond `503` immédiatement. Quota
 dépassé : `429` avec l'heure de réinitialisation.
@@ -478,17 +485,33 @@ Le schéma est basé sur `backend/database/hackathon_db.sql` de la branche
 
 ### Migrer les données existantes
 
-Le scaffold crée une base neuve. Pour reprendre les données de production :
+Le scaffold crée une base neuve. Pour reprendre les données de la base PHP,
+le dépôt fournit un script idempotent (`apps/api/scripts/migrate-php.ts`) qui
+mappe les 21 tables historiques vers le schéma Prisma :
 
-1. Faire un dump MySQL de l'ancienne base.
-2. L'importer dans une base de travail.
-3. Utiliser `prisma db pull` pour comparer, puis écrire un script de migration
-   (SQL ou TypeScript) qui mappe les anciennes tables vers le nouveau schéma.
-4. Vérifier les points sensibles :
-   - `challenges.points` : `VARCHAR` → `INT` ;
-   - `challenge_submissions.submission_value` : colonne à créer ;
-   - `flags.value` : à hasher en production ;
-   - `users.password` : conserver les hashes bcrypt `$2y$`.
+```bash
+# 1. Renseigner la source dans .env
+PHP_DATABASE_URL="mysql://user:motdepasse@localhost:3306/hackathon_db"
+
+# 2. Simuler (transaction annulée, aucune écriture)
+npm run db:migrate:php -- --dry-run
+
+# 3. Importer (les lignes déjà présentes sont ignorées)
+npm run db:migrate:php
+
+# 4. Repartir d'une base cible vide si besoin (destructif)
+npm run db:migrate:php -- --reset --yes
+```
+
+Le script conserve les `id`, convertit les types PHP (`points` textuels,
+dates, JSON de progression), génère les codes d'invitation absents de la
+source et ignore les lignes orphelines en les signalant. Un rapport
+`{ lues, insérées, ignorées }` est affiché par table. Les points sensibles :
+
+- `challenges.points` : `VARCHAR` → `INT` (valeurs non numériques → `0`) ;
+- `challenge_submissions.submission_value` : colonne créée côté v2 ;
+- `flags.value` : conservé tel quel (à hasher en production) ;
+- `users.password` : hashes bcrypt `$2y$` conservés, vérifiés par `bcryptjs`.
 
 ## Sécurité
 
@@ -513,9 +536,9 @@ Le scaffold crée une base neuve. Pour reprendre les données de production :
 
 1. [x] Pages Next.js : hackathons, équipes, challenges, projets, leaderboard,
    dashboard, admin, profil, inscription.
-2. [ ] Migration des données PHP vers le schéma v2 (script de reprise + vérifs).
+2. [x] Migration des données PHP vers le schéma v2 (script de reprise + vérifs).
 3. [x] Tests automatisés : Jest/Supertest + Testcontainers et Playwright.
 4. [x] Stockage objet (S3/MinIO) pour les uploads en production.
-5. [ ] Purge planifiée des `code_executions` anciennes (cron BullMQ).
+5. [x] Purge planifiée des `code_executions` anciennes (cron BullMQ).
 
 Voir `docs/migration-plan.md` pour le plan de bascule depuis le PHP.

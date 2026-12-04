@@ -5,9 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CodeRunnerService } from './code-runner.service';
 import {
   CODE_EXECUTION_CONCURRENCY,
+  CODE_EXECUTION_PURGE_JOB,
   CODE_EXECUTION_QUEUE,
   CodeExecutionJob,
+  CodeExecutionQueueJob,
 } from './execution.constants';
+import { ExecutionService } from './execution.service';
 
 /**
  * Worker BullMQ : consomme les jobs d'exécution et met à jour la base.
@@ -23,11 +26,21 @@ export class ExecutionProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly runner: CodeRunnerService,
+    private readonly executions: ExecutionService,
   ) {
     super();
   }
 
-  async process(job: Job<CodeExecutionJob>): Promise<void> {
+  async process(job: Job<CodeExecutionQueueJob>): Promise<void> {
+    if (job.name === CODE_EXECUTION_PURGE_JOB) {
+      const { deleted, cutoff, retentionDays } =
+        await this.executions.purgeExpiredExecutions();
+      this.logger.log(
+        `Purge : ${deleted} exécution(s) antérieure(s) au ${cutoff.toISOString()} (rétention ${retentionDays} j)`,
+      );
+      return;
+    }
+
     const { executionId } = job.data;
 
     const execution = await this.prisma.codeExecution.findUnique({

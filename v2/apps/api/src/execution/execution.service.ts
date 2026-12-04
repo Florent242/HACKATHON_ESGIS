@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -14,9 +15,13 @@ import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { CodeRunnerService } from './code-runner.service';
 import {
+  CODE_EXECUTION_DEFAULT_PURGE_INTERVAL_HOURS,
+  CODE_EXECUTION_DEFAULT_RETENTION_DAYS,
   CODE_EXECUTION_JOB,
+  CODE_EXECUTION_PURGE_JOB,
+  CODE_EXECUTION_PURGE_SCHEDULER,
   CODE_EXECUTION_QUEUE,
-  CodeExecutionJob,
+  CodeExecutionQueueJob,
 } from './execution.constants';
 import { ExecuteCodeDto } from './dto/execute-code.dto';
 
@@ -35,18 +40,95 @@ const LIST_LIMIT_MAX = 50;
  * Judge0/Piston et met à jour la ligne `code_executions`.
  */
 @Injectable()
-export class ExecutionService {
+export class ExecutionService implements OnModuleInit {
   private readonly logger = new Logger(ExecutionService.name);
   private readonly dailyQuota: number;
+  private readonly retentionDays: number;
+  private readonly purgeIntervalHours: number;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly runner: CodeRunnerService,
     private readonly config: ConfigService,
     @InjectQueue(CODE_EXECUTION_QUEUE)
-    private readonly queue: Queue<CodeExecutionJob>,
+    private readonly queue: Queue<CodeExecutionQueueJob>,
   ) {
     this.dailyQuota = this.config.get<number>('EXECUTION_DAILY_QUOTA', 50);
+    this.retentionDays = this.config.get<number>(
+      'CODE_EXECUTION_RETENTION_DAYS',
+      CODE_EXECUTION_DEFAULT_RETENTION_DAYS,
+    );
+    this.purgeIntervalHours = this.config.get<number>(
+      'CODE_EXECUTION_PURGE_INTERVAL_HOURS',
+      CODE_EXECUTION_DEFAULT_PURGE_INTERVAL_HOURS,
+    );
+  }
+
+  /**
+   * Enregistre la purge périodique dans BullMQ. Le planificateur est partagé
+   * par toutes les instances (même identifiant) : une seule purge est exécutée
+   * par intervalle, quel que soit le nombre d'API/workers.
+   */
+  async onModuleInit(): Promise<void> {
+    if (this.retentionDays <= 0) {
+      this.logger.log('Purge des exécutions désactivée (rétention <= 0)');
+      return;
+    }
+
+    try {
+      await this.queue.upsertJobScheduler(
+        CODE_EXECUTION_PURGE_SCHEDULER,
+        { every: this.purgeIntervalHours * 60 * 60 * 1000 },
+        {
+          name: CODE_EXECUTION_PURGE_JOB,
+          data: {},
+          opts: {
+            removeOnComplete: { age: 3_600, count: 50 },
+            removeOnFail: { age: 86_400, count: 50 },
+          },
+        },
+      );
+      this.logger.log(
+        `Purge des exécutions planifiée toutes les ${this.purgeIntervalHours} h (rétention ${this.retentionDays} j)`,
+      );
+    } catch (error) {
+      // Redis peut être momentanément indisponible : l'API doit continuer à
+      // démarrer, la purge sera reprogrammée au prochain redémarrage.
+      this.logger.warn(
+        `Impossible de planifier la purge des exécutions : ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * Supprime les exécutions terminées plus anciennes que la rétention.
+   * Les exécutions encore en file ou en cours sont conservées.
+   */
+  async purgeExpiredExecutions(): Promise<{
+    deleted: number;
+    cutoff: Date;
+    retentionDays: number;
+  }> {
+    const cutoff = new Date(
+      Date.now() - this.retentionDays * 24 * 60 * 60 * 1000,
+    );
+
+    const { count } = await this.prisma.codeExecution.deleteMany({
+      where: {
+        createdAt: { lt: cutoff },
+        status: { in: ['completed', 'failed'] },
+      },
+    });
+
+    if (count > 0) {
+      this.logger.log(
+        `${count} exécution(s) supprimée(s) (antérieures au ${cutoff.toISOString()})`,
+      );
+    }
+
+    return { deleted: count, cutoff, retentionDays: this.retentionDays };
   }
 
   languages() {

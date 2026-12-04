@@ -1,9 +1,14 @@
+import { join } from 'node:path';
 import type { NextConfig } from 'next';
 
 const apiUrl = process.env.API_URL ?? 'http://localhost:4000';
 
 const nextConfig: NextConfig = {
-  outputFileTracingRoot: __dirname,
+  // Turbopack résout le workspace npm à la racine de `v2/`.
+  turbopack: {
+    root: join(__dirname, '../..'),
+  },
+  outputFileTracingRoot: join(__dirname, '../..'),
   transpilePackages: ['@esgishub/contracts'],
   async rewrites() {
     return [

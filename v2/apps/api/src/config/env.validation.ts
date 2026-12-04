@@ -27,6 +27,16 @@ const envSchema = z.object({
   REDIS_URL: z.string().default('redis://localhost:6379'),
   EXECUTION_DAILY_QUOTA: z.coerce.number().int().positive().default(50),
   EXECUTION_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+  CODE_EXECUTION_RETENTION_DAYS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(30),
+  CODE_EXECUTION_PURGE_INTERVAL_HOURS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(6),
   EXECUTION_WORKER_ONLY: z
     .enum(['true', 'false'])
     .default('false')

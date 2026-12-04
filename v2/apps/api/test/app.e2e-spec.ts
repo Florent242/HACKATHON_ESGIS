@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { UserRole, UserStatus } from '@prisma/client';
 import request from 'supertest';
+import { ExecutionService } from '../src/execution/execution.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './utils/create-app';
 
@@ -459,6 +460,59 @@ describe('EsgisHub API (e2e)', () => {
         .post('/api/execute')
         .send({ language: 'python', sourceCode: 'print(1)' });
       expect(anonymous.status).toBe(401);
+    });
+  });
+
+  describe('Purge des exécutions', () => {
+    it('supprime les exécutions terminées anciennes et conserve les récentes', async () => {
+      const participant = users.participant;
+      const oldDate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+
+      const [oldCompleted, recentCompleted, oldQueued] = await Promise.all([
+        prisma.codeExecution.create({
+          data: {
+            userId: participant.id,
+            language: 'python',
+            sourceCode: 'print(1)',
+            status: 'completed',
+            createdAt: oldDate,
+          },
+        }),
+        prisma.codeExecution.create({
+          data: {
+            userId: participant.id,
+            language: 'python',
+            sourceCode: 'print(2)',
+            status: 'completed',
+          },
+        }),
+        prisma.codeExecution.create({
+          data: {
+            userId: participant.id,
+            language: 'python',
+            sourceCode: 'print(3)',
+            status: 'queued',
+            createdAt: oldDate,
+          },
+        }),
+      ]);
+
+      const executions = app.get(ExecutionService);
+      const result = await executions.purgeExpiredExecutions();
+
+      expect(result.retentionDays).toBe(30);
+      expect(result.deleted).toBeGreaterThanOrEqual(1);
+
+      const remaining = await prisma.codeExecution.findMany({
+        where: {
+          id: { in: [oldCompleted.id, recentCompleted.id, oldQueued.id] },
+        },
+        select: { id: true },
+      });
+      const ids = remaining.map((execution) => execution.id);
+      expect(ids).not.toContain(oldCompleted.id);
+      expect(ids).toContain(recentCompleted.id);
+      expect(ids).toContain(oldQueued.id);
     });
   });
 

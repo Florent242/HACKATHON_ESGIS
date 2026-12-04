@@ -26,15 +26,20 @@ Migration progressive de type **Strangler Fig** :
 
 ## Phase 1 — Contrat et données
 
-1. Dump de la base de production.
-2. Comparer le dump avec `apps/api/prisma/schema.prisma`.
-3. Écrire un script de migration des données (SQL ou TypeScript).
-4. Vérifier :
-   - les hashes bcrypt `$2y$` ;
-   - la conversion des points ;
+1. [x] Dump de la base de production (`backend/database/hackathon_db.sql`).
+2. [x] Comparer le dump avec `apps/api/prisma/schema.prisma`.
+3. [x] Script de migration TypeScript idempotent
+   (`apps/api/scripts/migrate-php.ts`, `--dry-run`, `--reset --yes`).
+4. [x] Vérifier :
+   - les hashes bcrypt `$2y$` (conservés, compatibles `bcryptjs`) ;
+   - la conversion des points (`VARCHAR` → `INT`) ;
    - les colonnes manquantes (`submission_value`) ;
-   - les flags à hasher.
-5. Générer ou compléter l'OpenAPI dans Swagger.
+   - les flags (conservés en clair, hashage à prévoir en production).
+5. [x] Générer ou compléter l'OpenAPI dans Swagger.
+
+La reprise est couverte par `test/php-migration.e2e-spec.ts` : un conteneur
+MySQL source est chargé avec le dump et des fixtures, puis le test valide le
+dry-run, l'import et une seconde exécution sans doublon.
 
 ## Phase 2 — Auth & users
 
@@ -68,7 +73,7 @@ Migration progressive de type **Strangler Fig** :
 - [x] scores par phase + recalcul figé
 - [x] exécution de code synchrone (Judge0/Piston, 503 si non configuré)
 - [x] exécution de code asynchrone (BullMQ + Judge0/Piston) + quota quotidien
-- [ ] purge planifiée de l'historique d'exécution
+- [x] purge planifiée de l'historique d'exécution (BullMQ Job Scheduler)
 
 ## Phase 5 — Projets & évaluations
 
@@ -86,7 +91,7 @@ Migration progressive de type **Strangler Fig** :
 - [x] notifications (+ lecture, tout lire, suppression)
 - [x] logs d'activité et de sécurité
 - [x] ressources pédagogiques et chat de hackathon
-- [ ] crons via `@nestjs/schedule` ou BullMQ
+- [x] crons via BullMQ Job Scheduler (purge des exécutions)
 
 ## Phase 7 — Frontend Next.js
 
