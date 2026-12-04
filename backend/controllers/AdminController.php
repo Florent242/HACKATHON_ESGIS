@@ -31,12 +31,13 @@ class AdminController extends Controller
     private $db;
     private $AdminUser;
     private $user;
-    private $key = 'your-secret-key';
+    private $key;
 
     public function __construct($db, $tokenManager)
     {
         parent::__construct($tokenManager);
         $this->db = $db;
+        $this->key = jwtSecret();
     }
 
     /**

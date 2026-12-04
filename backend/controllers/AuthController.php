@@ -42,7 +42,7 @@ class AuthController
         }
 
         $this->user = new User($this->db);
-        $this->tokenManager = new TokenManager($_ENV['JWT_SECRET'] ?? 'your-secret-key', $this->db, [
+        $this->tokenManager = new TokenManager(jwtSecret(), $this->db, [
             'shortTermExpiry' => 3600, // 1 heure
             'longTermExpiry' => 2592000 // 30 jours
         ]);
@@ -731,7 +731,7 @@ class AuthController
             'iat' => time(),
             'exp' => time() + (60 * 60 * 24) // 24 heures
         ]));
-        $signature = hash_hmac('sha256', "$header.$payload", $_ENV['JWT_SECRET'] ?? 'your-256-bit-secret');
+        $signature = hash_hmac('sha256', "$header.$payload", jwtSecret());
 
         return "$header.$payload.$signature";
     }

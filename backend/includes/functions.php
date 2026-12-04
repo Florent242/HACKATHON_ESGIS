@@ -3,6 +3,24 @@ if (!defined('FUNCTIONS_INCLUDED')) {
     define('FUNCTIONS_INCLUDED', true);
 }
 
+/**
+ * Secret de signature JWT.
+ *
+ * firebase/php-jwt >= 7 refuse les clés HMAC de moins de 256 bits (32
+ * octets). Les secrets plus courts sont dérivés via SHA-256 pour rester
+ * compatibles ; définir JWT_SECRET (>= 32 caractères) en production.
+ */
+function jwtSecret(): string
+{
+    $secret = $_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET');
+
+    if (!is_string($secret) || $secret === '') {
+        $secret = 'your-secret-key';
+    }
+
+    return strlen($secret) >= 32 ? $secret : hash('sha256', $secret, true);
+}
+
 function sendResponse($statusCode, $data = [], $headers = []) {
     http_response_code($statusCode);
     header('Content-Type: application/json');
@@ -171,7 +189,7 @@ function generateJwtToken($data, $expiration = 3600) {
         'exp' => time() + $expiration
     ]));
 
-    $signature = hash_hmac('sha256', "$header.$payload", 'your-secret-key');
+    $signature = hash_hmac('sha256', "$header.$payload", jwtSecret());
 
     return "$header.$payload.$signature";
 }
@@ -180,7 +198,7 @@ function generateJwtToken($data, $expiration = 3600) {
 function verifyJwtToken($token) {
     list($header, $payload, $signature) = explode('.', $token);
 
-    $validSignature = hash_hmac('sha256', "$header.$payload", 'your-secret-key');
+    $validSignature = hash_hmac('sha256', "$header.$payload", jwtSecret());
 
     if ($signature !== $validSignature) {
         return false;

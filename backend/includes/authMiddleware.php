@@ -64,7 +64,7 @@ class AuthMiddleware
                 }
                 $database = Database::getInstance();
                 $db = $database->getConnection();
-                $tokenManager = new TokenManager($_ENV['JWT_SECRET'] ?? 'your-secret-key', $db, [
+                $tokenManager = new TokenManager(jwtSecret(), $db, [
                     'shortTermExpiry' => 3600, // 1 heure
                     'longTermExpiry' => 2592000 // 30 jours
                 ]);
@@ -108,7 +108,7 @@ class AuthMiddleware
                 $token = $_COOKIE['long_term_token'] ?? $_COOKIE['jwt_token'];
                 $database = Database::getInstance();
                 $db = $database->getConnection();
-                $tokenManager = new TokenManager($_ENV['JWT_SECRET'] ?? 'your-secret-key', $db, [
+                $tokenManager = new TokenManager(jwtSecret(), $db, [
                     'shortTermExpiry' => 3600, // 1 heure
                     'longTermExpiry' => 2592000 // 30 jours
                 ]);
@@ -144,7 +144,7 @@ class AuthMiddleware
     {
         $database = Database::getInstance();
         $db = $database->getConnection();
-        $tokenManager = new TokenManager($_ENV['JWT_SECRET'] ?? 'your-secret-key', $db, [
+        $tokenManager = new TokenManager(jwtSecret(), $db, [
             'shortTermExpiry' => 3600, // 1 heure
             'longTermExpiry' => 2592000 // 30 jours
         ]);

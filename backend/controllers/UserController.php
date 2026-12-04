@@ -38,12 +38,13 @@ class UserController extends Controller
 {
     private $user;
     private $db;
-    private $key = 'your-secret-key';
+    private $key;
 
     public function __construct($db, $tokenManager)
     {
         parent::__construct($tokenManager);
         $this->db = $db;
+        $this->key = jwtSecret();
         $this->user = new User($this->db);
     }
 

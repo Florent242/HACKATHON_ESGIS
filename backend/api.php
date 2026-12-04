@@ -69,7 +69,7 @@ configureCors();
 // Initialisation de la base de données
 $db = Database::getInstance()->getConnection();
 
-$key = 'your-secret-key';
+$key = jwtSecret();
 
 // Pour les requêtes OPTIONS, renvoyer directement une réponse
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
