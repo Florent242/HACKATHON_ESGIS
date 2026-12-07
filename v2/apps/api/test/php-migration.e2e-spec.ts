@@ -7,10 +7,7 @@ import { migratePhpData } from '../src/migration/php-migration';
 
 jest.setTimeout(240_000);
 
-const PHP_SCHEMA = join(
-  __dirname,
-  '../../../../backend/database/hackathon_db.sql',
-);
+const PHP_SCHEMA = join(__dirname, 'fixtures', 'hackathon_db.sql');
 
 async function seedSource(connection: Connection): Promise<void> {
   // Le dump fourni contient deux contraintes obsolètes vers `old_users` /

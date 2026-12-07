@@ -17,16 +17,19 @@ Migration progressive de type **Strangler Fig** :
 3. Y intégrer :
    - les 8 commits Dependabot de `main` ;
    - les 12 commits propres à `admin` après revue.
-4. Tagger l'existant : `php-baseline`.
+4. [x] Tagger l'existant : `php-baseline`.
 5. Rotationner immédiatement :
-   - le mot de passe MySQL commité dans `backend/models/Database.php` ;
+   - le mot de passe MySQL qui était commité dans l'ancien backend PHP ;
    - le `JWT_SECRET` ;
    - les éventuels secrets présents dans l'historique Git.
 6. Geler les nouvelles fonctionnalités PHP.
+7. [x] Supprimer le legacy PHP (branche `chore/remove-php-legacy`) et conserver
+   le dump SQL dans `apps/api/test/fixtures/hackathon_db.sql`.
 
 ## Phase 1 — Contrat et données
 
-1. [x] Dump de la base de production (`backend/database/hackathon_db.sql`).
+1. [x] Dump de la base de production
+   (`apps/api/test/fixtures/hackathon_db.sql`).
 2. [x] Comparer le dump avec `apps/api/prisma/schema.prisma`.
 3. [x] Script de migration TypeScript idempotent
    (`apps/api/scripts/migrate-php.ts`, `--dry-run`, `--reset --yes`).

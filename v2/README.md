@@ -138,7 +138,7 @@ avec Supertest : auth et sessions, hackathons, équipes et invitations,
 challenges et flags, projets et évaluations, uploads locaux, exécution
 asynchrone BullMQ, administration et erreurs HTTP. Les conteneurs sont
 supprimés à la fin. Une suite dédiée démarre un MySQL source chargé depuis
-`backend/database/hackathon_db.sql` et des fixtures PHP, puis vérifie le
+`v2/apps/api/test/fixtures/hackathon_db.sql` et des fixtures PHP, puis vérifie le
 dry-run, l'import réel et l'idempotence. Prérequis : Docker et les images
 `mysql:8.4` / `redis:7-alpine` (ou un accès réseau pour les tirer).
 
@@ -479,8 +479,8 @@ chargement, les mutations, les alertes et la protection des routes.
 
 ## Prisma
 
-Le schéma est basé sur `backend/database/hackathon_db.sql` de la branche
-`production`, nettoyé :
+Le schéma est basé sur le dump SQL historique
+(`v2/apps/api/test/fixtures/hackathon_db.sql`), nettoyé :
 
 - relations explicites et clés étrangères typées ;
 - `challenge_submissions.submission_value` ajouté (présent dans le code PHP
