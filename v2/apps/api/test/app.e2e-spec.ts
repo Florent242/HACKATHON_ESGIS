@@ -329,6 +329,51 @@ describe('EsgisHub API (e2e)', () => {
       ).toBe(false);
     });
 
+    it('crée une phase, qualifie un participant puis supprime la phase', async () => {
+      const created = await request(server)
+        .post(`/api/hackathons/${hackathonId}/phases`)
+        .set('Cookie', users.organizer.cookies)
+        .send({
+          name: `Phase E2E ${stamp}`,
+          phaseType: 'qualification',
+          start: new Date(Date.now() + 3600_000).toISOString(),
+          end: new Date(Date.now() + 7200_000).toISOString(),
+          position: 1,
+        });
+
+      expect(created.status).toBe(201);
+      const phaseId = created.body.phase.id;
+
+      const list = await request(server).get(
+        `/api/hackathons/${hackathonId}/phases`,
+      );
+      expect(list.status).toBe(200);
+      expect(
+        list.body.phases.some((phase: { id: number }) => phase.id === phaseId),
+      ).toBe(true);
+
+      const qualified = await request(server)
+        .post(`/api/hackathons/${hackathonId}/phases/${phaseId}/qualify`)
+        .set('Cookie', users.organizer.cookies)
+        .send({ userId: users.participant.id });
+      expect(qualified.status).toBe(201);
+
+      const qualifications = await request(server)
+        .get(`/api/hackathons/${hackathonId}/phases/${phaseId}/qualifications`)
+        .set('Cookie', users.organizer.cookies);
+      expect(qualifications.status).toBe(200);
+      expect(
+        qualifications.body.qualifications.some(
+          (item: { userId: number }) => item.userId === users.participant.id,
+        ),
+      ).toBe(true);
+
+      const removed = await request(server)
+        .delete(`/api/phases/${phaseId}`)
+        .set('Cookie', users.organizer.cookies);
+      expect(removed.status).toBe(204);
+    });
+
     it('soumet un projet, l’évalue avec un juge et expose le score', async () => {
       await register('judge', UserRole.judge);
 

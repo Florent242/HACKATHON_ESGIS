@@ -1,7 +1,8 @@
 # EsgisHub v2 — NestJS + Prisma + Next.js
 
-Nouvelle base technique de la plateforme EsgisHub. Le code PHP existant reste
-intact à la racine du dépôt et sert de référence pendant la migration.
+Nouvelle base technique de la plateforme EsgisHub. Le legacy PHP a été retiré
+du dépôt : cette application est désormais l'unique code actif. L'ancien état
+reste accessible via le tag Git `php-baseline` pour référence ou rollback.
 
 ## Stack
 
