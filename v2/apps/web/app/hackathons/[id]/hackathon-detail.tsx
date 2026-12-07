@@ -34,6 +34,7 @@ import {
   inputClass,
   selectClass,
 } from '@/components/ui';
+import { PhasesManager } from '@/components/phases-manager';
 
 interface HackathonResponse {
   success: boolean;
@@ -61,11 +62,12 @@ interface MeResponse {
 }
 
 const tabs = [
-  { key: 'overview', label: 'Aperçu' },
-  { key: 'teams', label: 'Équipes' },
-  { key: 'leaderboard', label: 'Classement' },
-  { key: 'resources', label: 'Ressources' },
-  { key: 'discussion', label: 'Discussion' },
+  { key: 'overview', label: 'Aperçu', manageOnly: false },
+  { key: 'teams', label: 'Équipes', manageOnly: false },
+  { key: 'leaderboard', label: 'Classement', manageOnly: false },
+  { key: 'resources', label: 'Ressources', manageOnly: false },
+  { key: 'phases', label: 'Phases', manageOnly: true },
+  { key: 'discussion', label: 'Discussion', manageOnly: false },
 ] as const;
 
 type TabKey = (typeof tabs)[number]['key'];
@@ -91,6 +93,8 @@ export function HackathonDetailView({ id }: { id: number }) {
 
   const hackathon = detail.data?.hackathon;
   const user = me.data?.user;
+  const canManage =
+    user?.role === 'admin' || user?.role === 'organizer';
 
   if (detail.loading) {
     return (
@@ -141,20 +145,22 @@ export function HackathonDetailView({ id }: { id: number }) {
       />
 
       <div className="mt-8 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-        {tabs.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-              tab === item.key
-                ? 'bg-cyan-500/15 text-cyan-300'
-                : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+        {tabs
+          .filter((item) => !item.manageOnly || canManage)
+          .map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                tab === item.key
+                  ? 'bg-cyan-500/15 text-cyan-300'
+                  : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
       </div>
 
       <div className="mt-8">
@@ -193,6 +199,16 @@ export function HackathonDetailView({ id }: { id: number }) {
             error={resources.error}
             user={user}
             onChanged={resources.reload}
+          />
+        ) : null}
+
+        {tab === 'phases' ? (
+          <PhasesManager
+            hackathonId={id}
+            phases={phases.data?.phases ?? []}
+            loading={phases.loading}
+            error={phases.error}
+            onChanged={phases.reload}
           />
         ) : null}
 

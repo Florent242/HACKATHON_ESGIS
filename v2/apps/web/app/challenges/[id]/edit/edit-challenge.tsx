@@ -168,12 +168,29 @@ function FlagsEditor({
   onChanged: () => void;
 }) {
   const mutation = useMutation();
+  const deletion = useMutation();
   const [form, setForm] = useState({
     name: '',
     value: '',
     points: '50',
     description: '',
   });
+
+  async function remove(flagId: number) {
+    if (!window.confirm('Supprimer ce flag ?')) {
+      return;
+    }
+    const result = await deletion.run(
+      () =>
+        apiFetch(`/api/challenges/${challengeId}/flags/${flagId}`, {
+          method: 'DELETE',
+        }),
+      'Flag supprimé',
+    );
+    if (result !== null) {
+      onChanged();
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -221,7 +238,17 @@ function FlagsEditor({
                   <p className="text-xs text-slate-500">{flag.description}</p>
                 ) : null}
               </div>
-              <Badge>{flag.points} pts</Badge>
+              <div className="flex items-center gap-3">
+                <Badge>{flag.points} pts</Badge>
+                <button
+                  type="button"
+                  onClick={() => remove(flag.id)}
+                  className={buttonDanger}
+                  disabled={deletion.pending}
+                >
+                  Supprimer
+                </button>
+              </div>
             </li>
           ))}
         </ul>

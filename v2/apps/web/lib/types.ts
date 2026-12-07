@@ -175,6 +175,7 @@ export interface Phase {
   end: string;
   position: number;
   frozenLeaderboard: boolean;
+  _count?: { qualifications: number; scores: number };
 }
 
 export interface Resource {
