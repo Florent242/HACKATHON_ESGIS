@@ -308,15 +308,23 @@ function DashboardContent() {
               <h2 className="text-lg font-semibold text-white">
                 Notifications
               </h2>
-              {notifications.data && notifications.data.unreadCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={markAllRead}
-                  className="text-xs font-semibold text-cyan-400"
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/notifications"
+                  className="text-xs font-semibold text-slate-400 transition hover:text-cyan-300"
                 >
-                  Tout lire
-                </button>
-              ) : null}
+                  Voir tout
+                </Link>
+                {notifications.data && notifications.data.unreadCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={markAllRead}
+                    className="text-xs font-semibold text-cyan-400"
+                  >
+                    Tout lire
+                  </button>
+                ) : null}
+              </div>
             </div>
             {notifications.loading ? (
               <p className="mt-3 text-sm text-slate-500">Chargement…</p>

@@ -444,6 +444,25 @@ export class ChallengesService {
     });
   }
 
+  async removeFlag(
+    challengeId: number,
+    flagId: number,
+    actor: Actor,
+  ): Promise<void> {
+    await this.assertCanManage(challengeId, actor);
+
+    const flag = await this.prisma.flag.findUnique({
+      where: { id: flagId },
+      select: { id: true, challengeId: true },
+    });
+
+    if (!flag || flag.challengeId !== challengeId) {
+      throw new NotFoundException('Flag introuvable');
+    }
+
+    await this.prisma.flag.delete({ where: { id: flagId } });
+  }
+
   async validateFlag(challengeId: number, dto: ValidateFlagDto, actor: Actor) {
     const challenge = await this.prisma.challenge.findUnique({
       where: { id: challengeId },

@@ -37,6 +37,9 @@ export default function ChallengesPage() {
     `/api/challenges?${params.toString()}`,
   );
   const hackathons = useApi<Paginated<Hackathon>>('/api/hackathons?limit=100');
+  const me = useApi<{ user: { role: string } }>('/api/auth/me');
+  const canManage =
+    me.data?.user.role === 'admin' || me.data?.user.role === 'organizer';
   const items = data?.items ?? [];
 
   function submit(event: FormEvent) {
@@ -51,9 +54,16 @@ export default function ChallengesPage() {
         title="Challenges"
         description="Défis web, crypto, forensics, algorithmique… validez vos flags et gagnez des points."
         actions={
-          <Link href="/leaderboard" className={buttonGhost}>
-            Voir le classement
-          </Link>
+          <>
+            {canManage ? (
+              <Link href="/challenges/new" className={buttonPrimary}>
+                Nouveau challenge
+              </Link>
+            ) : null}
+            <Link href="/leaderboard" className={buttonGhost}>
+              Voir le classement
+            </Link>
+          </>
         }
       />
 
