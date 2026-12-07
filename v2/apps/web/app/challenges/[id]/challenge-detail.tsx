@@ -100,6 +100,11 @@ export function ChallengeDetailView({ id }: { id: number }) {
             <Badge tone="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">
               {challenge.points} pts
             </Badge>
+            {user && (user.role === 'admin' || user.role === 'organizer') ? (
+              <Link href={`/challenges/${id}/edit`} className={buttonGhost}>
+                Modifier
+              </Link>
+            ) : null}
             <Link
               href={`/hackathons/${challenge.hackathon.id}`}
               className={buttonGhost}

@@ -90,6 +90,23 @@ test.describe('Parcours public', () => {
     await expect(page.getByLabel('Nom')).toBeVisible();
     await expect(page.getByLabel('Message')).toBeVisible();
   });
+
+  test('affiche la récupération de mot de passe', async ({ page }) => {
+    await page.goto('/forgot-password');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Mot de passe oublié',
+    );
+
+    await page.goto('/reset-password');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Lien de réinitialisation invalide',
+    );
+
+    await page.goto('/login');
+    await expect(
+      page.getByRole('link', { name: 'Mot de passe oublié ?' }),
+    ).toBeVisible();
+  });
 });
 
 test.describe('Authentification', () => {

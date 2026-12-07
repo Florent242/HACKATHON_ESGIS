@@ -119,6 +119,20 @@ export function HackathonDetailView({ id }: { id: number }) {
             <Badge tone={statusTone(hackathon.status)}>
               {statusLabel(hackathon.status)}
             </Badge>
+            {user &&
+            (user.role === 'admin' || user.role === 'organizer') ? (
+              <>
+                <Link
+                  href={`/hackathons/${id}/edit`}
+                  className={buttonGhost}
+                >
+                  Modifier
+                </Link>
+                <Link href={`/challenges/new?hackathonId=${id}`} className={buttonPrimary}>
+                  Nouveau challenge
+                </Link>
+              </>
+            ) : null}
             <Link href="/hackathons" className={buttonGhost}>
               ← Tous les hackathons
             </Link>

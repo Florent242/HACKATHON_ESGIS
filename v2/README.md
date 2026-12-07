@@ -416,10 +416,14 @@ PISTON_URL=http://localhost:2000 npm run dev:api
 |---|---|
 | `/` | accueil public |
 | `/hackathons`, `/hackathons/:id` | liste et détail (équipes, phases, classement, ressources, chat) |
+| `/hackathons/new`, `/hackathons/:id/edit` | création et édition d’un hackathon (admin/organisateur) |
 | `/challenges`, `/challenges/:id` | liste et détail (flags, soumissions, exécution de code) |
+| `/challenges/new`, `/challenges/:id/edit` | création/édition de challenge et gestion des flags (admin/organisateur) |
 | `/teams`, `/teams/:id` | équipes, invitations, membres et transfert de leader |
 | `/projects`, `/projects/:id` | projets, livrables et évaluations |
 | `/leaderboard`, `/dashboard`, `/profile` | classement, tableau de bord et profil |
+| `/notifications` | notifications du participant (lecture, suppression) |
+| `/login`, `/forgot-password`, `/reset-password` | connexion et récupération de mot de passe |
 | `/admin` | utilisateurs, hackathons, challenges, équipes, soumissions, ressources, journal |
 | `/resources`, `/faq`, `/sponsors`, `/contact` | pages publiques d’information |
 
