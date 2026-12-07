@@ -12,7 +12,7 @@ intact à la racine du dépôt et sert de référence pendant la migration.
 | Auth | JWT access + refresh token en cookies `httpOnly` |
 | Validation | `class-validator` / `class-transformer` |
 | Documentation | Swagger (`/api/docs`) |
-| Frontend | Next.js 15 (App Router) + React 19 + Tailwind CSS 4 |
+| Frontend | Next.js 16 (App Router) + React 19 + Tailwind CSS 4 |
 | Types partagés | `@esgishub/contracts` (Zod) |
 | File d'attente | BullMQ + Redis (exécution de code, tâches async) |
 | Stockage fichiers | Disque local ou S3 / MinIO / Scaleway / R2 (`StorageService`) |
@@ -205,6 +205,7 @@ n'est perdu lors de la migration.
 | POST | `/api/auth/check-username` | public |
 | POST | `/api/auth/forgot-password` | public (email si le compte existe) |
 | POST | `/api/auth/reset-password` | public (token à usage unique) |
+| POST | `/api/contact` | public (formulaire de contact, 5 req/min) |
 | GET | `/api/users/me` | authentifié |
 | PATCH | `/api/users/me` | authentifié |
 | GET | `/api/users` | admin |
@@ -405,8 +406,22 @@ PISTON_URL=http://localhost:2000 npm run dev:api
 | GET | `/api/admin/challenges/:id/stats` | admin |
 | GET | `/api/admin/teams` | admin |
 | GET | `/api/admin/submissions` | admin (filtres `status`, `hackathonId`, `challengeId`) |
-| GET | `/api/admin/activity` | admin (filtres `userId`, `level`) |
+| GET | `/api/admin/resources` | admin (filtres `type`, `search`) |
+| GET | `/api/admin/activity` | admin (filtres `userId`, `level`, `search`) |
 | GET | `/api/admin/notifications` | admin (alertes en attente) |
+
+### Pages web
+
+| Route | Contenu |
+|---|---|
+| `/` | accueil public |
+| `/hackathons`, `/hackathons/:id` | liste et détail (équipes, phases, classement, ressources, chat) |
+| `/challenges`, `/challenges/:id` | liste et détail (flags, soumissions, exécution de code) |
+| `/teams`, `/teams/:id` | équipes, invitations, membres et transfert de leader |
+| `/projects`, `/projects/:id` | projets, livrables et évaluations |
+| `/leaderboard`, `/dashboard`, `/profile` | classement, tableau de bord et profil |
+| `/admin` | utilisateurs, hackathons, challenges, équipes, soumissions, ressources, journal |
+| `/resources`, `/faq`, `/sponsors`, `/contact` | pages publiques d’information |
 
 ### Règles métier
 

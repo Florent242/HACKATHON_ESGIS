@@ -19,6 +19,7 @@ const links = [
   { href: '/challenges', label: 'Challenges' },
   { href: '/projects', label: 'Projets' },
   { href: '/leaderboard', label: 'Classement' },
+  { href: '/resources', label: 'Ressources' },
 ];
 
 export function SiteHeader() {

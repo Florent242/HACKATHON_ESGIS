@@ -5,14 +5,18 @@ import { FormEvent, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { useApi, useMutation } from '@/lib/hooks';
 import {
+  formatDate,
   formatDateTime,
   statusLabel,
   statusTone,
 } from '@/lib/format';
 import type {
+  AdminChallenge,
+  AdminResource,
   AdminStats,
   AdminUser,
   ActivityItem,
+  Hackathon,
   Paginated,
   Submission,
   Team,
@@ -35,14 +39,25 @@ import {
   selectClass,
 } from '@/components/ui';
 
-type Tab = 'stats' | 'users' | 'teams' | 'submissions' | 'activity';
+type Tab =
+  | 'stats'
+  | 'users'
+  | 'hackathons'
+  | 'challenges'
+  | 'teams'
+  | 'submissions'
+  | 'resources'
+  | 'logs';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'stats', label: 'Vue d’ensemble' },
   { key: 'users', label: 'Utilisateurs' },
+  { key: 'hackathons', label: 'Hackathons' },
+  { key: 'challenges', label: 'Challenges' },
   { key: 'teams', label: 'Équipes' },
   { key: 'submissions', label: 'Soumissions' },
-  { key: 'activity', label: 'Activité' },
+  { key: 'resources', label: 'Ressources' },
+  { key: 'logs', label: 'Journal' },
 ];
 
 export default function AdminPage() {
@@ -84,9 +99,12 @@ function AdminContent() {
       <div className="mt-8">
         {tab === 'stats' ? <StatsTab /> : null}
         {tab === 'users' ? <UsersTab /> : null}
+        {tab === 'hackathons' ? <HackathonsTab /> : null}
+        {tab === 'challenges' ? <ChallengesTab /> : null}
         {tab === 'teams' ? <TeamsTab /> : null}
         {tab === 'submissions' ? <SubmissionsTab /> : null}
-        {tab === 'activity' ? <ActivityTab /> : null}
+        {tab === 'resources' ? <ResourcesTab /> : null}
+        {tab === 'logs' ? <LogsTab /> : null}
       </div>
     </main>
   );
@@ -347,6 +365,221 @@ function UsersTab() {
   );
 }
 
+function HackathonsTab() {
+  const [search, setSearch] = useState('');
+  const [applied, setApplied] = useState('');
+  const mutation = useMutation();
+
+  const params = new URLSearchParams({ limit: '50' });
+  if (applied) params.set('search', applied);
+
+  const hackathons = useApi<Paginated<Hackathon>>(
+    `/api/admin/hackathons?${params.toString()}`,
+  );
+
+  async function changeStatus(hackathon: Hackathon, status: string) {
+    const result = await mutation.run(
+      () =>
+        apiFetch(`/api/admin/hackathons/${hackathon.id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status }),
+        }),
+      `Statut de ${hackathon.name} mis à jour`,
+    );
+    if (result) hackathons.reload();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setApplied(search.trim());
+  }
+
+  return (
+    <div>
+      <form
+        onSubmit={submit}
+        className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/40 p-4"
+      >
+        <input
+          className={`${inputClass} max-w-xs`}
+          placeholder="Rechercher un hackathon…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <button type="submit" className={buttonPrimary}>
+          Filtrer
+        </button>
+      </form>
+
+      {mutation.error ? (
+        <div className="mt-4">
+          <Alert tone="error">{mutation.error}</Alert>
+        </div>
+      ) : null}
+      {mutation.success ? (
+        <div className="mt-4">
+          <Alert tone="success">{mutation.success}</Alert>
+        </div>
+      ) : null}
+
+      {hackathons.loading ? (
+        <div className="mt-6">
+          <LoadingState label="Chargement des hackathons…" />
+        </div>
+      ) : null}
+      {hackathons.error ? (
+        <div className="mt-6">
+          <ErrorState message={hackathons.error} />
+        </div>
+      ) : null}
+
+      <div className="mt-6 space-y-3">
+        {(hackathons.data?.items ?? []).length === 0 &&
+        !hackathons.loading ? (
+          <EmptyState title="Aucun hackathon" />
+        ) : null}
+
+        {hackathons.data?.items.map((hackathon) => (
+          <div key={hackathon.id} className={cardClass}>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <Link
+                  href={`/hackathons/${hackathon.id}`}
+                  className="text-lg font-semibold text-white hover:text-cyan-300"
+                >
+                  {hackathon.name}
+                </Link>
+                <p className="mt-1 text-xs text-slate-500">
+                  {formatDate(hackathon.startDate)} →{' '}
+                  {formatDate(hackathon.endDate)}
+                  {hackathon.location ? ` · ${hackathon.location}` : ''}
+                </p>
+                <p className="mt-2 text-xs text-slate-500">
+                  {hackathon._count?.teams ?? 0} équipes ·{' '}
+                  {hackathon._count?.participants ?? 0} participants ·{' '}
+                  {hackathon._count?.challenges ?? 0} challenges
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Badge tone={statusTone(hackathon.status)}>
+                  {statusLabel(hackathon.status)}
+                </Badge>
+                <select
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+                  value={hackathon.status}
+                  onChange={(event) =>
+                    changeStatus(hackathon, event.target.value)
+                  }
+                  disabled={mutation.pending}
+                >
+                  <option value="draft">Brouillon</option>
+                  <option value="active">Actif</option>
+                  <option value="completed">Terminé</option>
+                  <option value="archived">Archivé</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ChallengesTab() {
+  const [search, setSearch] = useState('');
+  const [applied, setApplied] = useState('');
+
+  const params = new URLSearchParams({ limit: '50' });
+  if (applied) params.set('search', applied);
+
+  const challenges = useApi<Paginated<AdminChallenge>>(
+    `/api/admin/challenges?${params.toString()}`,
+  );
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setApplied(search.trim());
+  }
+
+  return (
+    <div>
+      <form
+        onSubmit={submit}
+        className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/40 p-4"
+      >
+        <input
+          className={`${inputClass} max-w-xs`}
+          placeholder="Rechercher un challenge…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <button type="submit" className={buttonPrimary}>
+          Filtrer
+        </button>
+      </form>
+
+      {challenges.loading ? (
+        <div className="mt-6">
+          <LoadingState label="Chargement des challenges…" />
+        </div>
+      ) : null}
+      {challenges.error ? (
+        <div className="mt-6">
+          <ErrorState message={challenges.error} />
+        </div>
+      ) : null}
+
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-slate-800">
+        <table className="w-full min-w-[760px] text-left text-sm">
+          <thead className="bg-slate-900/80 text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="px-4 py-3">Challenge</th>
+              <th className="px-4 py-3">Hackathon</th>
+              <th className="px-4 py-3">Difficulté</th>
+              <th className="px-4 py-3">Points</th>
+              <th className="px-4 py-3">Activité</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800">
+            {(challenges.data?.items ?? []).map((challenge) => (
+              <tr key={challenge.id}>
+                <td className="px-4 py-3">
+                  <Link
+                    href={`/challenges/${challenge.id}`}
+                    className="font-medium text-slate-100 hover:text-cyan-300"
+                  >
+                    {challenge.title}
+                  </Link>
+                  <p className="text-xs text-slate-500">
+                    {challenge.type ?? 'Général'}
+                  </p>
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-400">
+                  {challenge.hackathon?.name ?? '—'}
+                </td>
+                <td className="px-4 py-3">
+                  <Badge tone={statusTone(challenge.difficulty)}>
+                    {statusLabel(challenge.difficulty)}
+                  </Badge>
+                </td>
+                <td className="px-4 py-3 text-slate-300">
+                  {challenge.points}
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-500">
+                  {challenge._count?.submissions ?? 0} soumissions ·{' '}
+                  {challenge._count?.solves ?? 0} résolutions
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function TeamsTab() {
   const teams = useApi<Paginated<Team>>('/api/admin/teams?limit=50');
 
@@ -487,32 +720,241 @@ function SubmissionsTab() {
   );
 }
 
-function ActivityTab() {
-  const activity = useApi<Paginated<ActivityItem>>(
-    '/api/admin/activity?limit=50',
+function ResourcesTab() {
+  const [search, setSearch] = useState('');
+  const [applied, setApplied] = useState('');
+  const [type, setType] = useState('');
+  const mutation = useMutation();
+
+  const params = new URLSearchParams({ limit: '50' });
+  if (applied) params.set('search', applied);
+  if (type) params.set('type', type);
+
+  const resources = useApi<Paginated<AdminResource>>(
+    `/api/admin/resources?${params.toString()}`,
   );
 
-  if (activity.loading) return <LoadingState label="Chargement…" />;
-  if (activity.error) return <ErrorState message={activity.error} />;
+  async function remove(resource: AdminResource) {
+    if (
+      !window.confirm(
+        `Supprimer la ressource « ${resource.title} » ? Cette action est définitive.`,
+      )
+    ) {
+      return;
+    }
+
+    const result = await mutation.run(
+      () =>
+        apiFetch(`/api/resources/${resource.id}`, {
+          method: 'DELETE',
+        }),
+      'Ressource supprimée',
+    );
+    if (result) resources.reload();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setApplied(search.trim());
+  }
 
   return (
-    <div className={cardClass}>
-      <ul className="divide-y divide-slate-800">
-        {(activity.data?.items ?? []).map((item) => (
-          <li key={item.id} className="py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-slate-200">{item.description}</p>
-              <span className="text-xs text-slate-500">
-                {formatDateTime(item.createdAt)}
-              </span>
+    <div>
+      <form
+        onSubmit={submit}
+        className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/40 p-4"
+      >
+        <input
+          className={`${inputClass} max-w-xs`}
+          placeholder="Rechercher une ressource…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <select
+          className={selectClass}
+          value={type}
+          onChange={(event) => setType(event.target.value)}
+        >
+          <option value="">Tous les types</option>
+          <option value="document">Document</option>
+          <option value="video">Vidéo</option>
+          <option value="lien">Lien</option>
+          <option value="outil">Outil</option>
+          <option value="autre">Autre</option>
+        </select>
+        <button type="submit" className={buttonPrimary}>
+          Filtrer
+        </button>
+      </form>
+
+      {mutation.error ? (
+        <div className="mt-4">
+          <Alert tone="error">{mutation.error}</Alert>
+        </div>
+      ) : null}
+      {mutation.success ? (
+        <div className="mt-4">
+          <Alert tone="success">{mutation.success}</Alert>
+        </div>
+      ) : null}
+
+      {resources.loading ? (
+        <div className="mt-6">
+          <LoadingState label="Chargement des ressources…" />
+        </div>
+      ) : null}
+      {resources.error ? (
+        <div className="mt-6">
+          <ErrorState message={resources.error} />
+        </div>
+      ) : null}
+
+      <div className="mt-6 space-y-3">
+        {(resources.data?.items ?? []).length === 0 && !resources.loading ? (
+          <EmptyState
+            title="Aucune ressource"
+            description="Les ressources se créent depuis la page d’un hackathon."
+          />
+        ) : null}
+
+        {resources.data?.items.map((resource) => (
+          <div key={resource.id} className={cardClass}>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge>{resource.type}</Badge>
+                  <Link
+                    href={`/hackathons/${resource.hackathon.id}`}
+                    className="text-xs text-cyan-300 hover:text-cyan-200"
+                  >
+                    {resource.hackathon.name}
+                  </Link>
+                </div>
+                <a
+                  href={resource.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 block break-words text-sm font-medium text-slate-100 hover:text-cyan-300"
+                >
+                  {resource.title}
+                </a>
+                {resource.description ? (
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-500">
+                    {resource.description}
+                  </p>
+                ) : null}
+                <p className="mt-2 text-xs text-slate-500">
+                  {resource.createdBy.fullname} ·{' '}
+                  {formatDateTime(resource.createdAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => remove(resource)}
+                className={buttonGhost}
+                disabled={mutation.pending}
+              >
+                Supprimer
+              </button>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              {item.user ? `${item.user.fullname} · ` : ''}
-              {item.action}
-            </p>
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
+    </div>
+  );
+}
+
+const LEVEL_TONE: Record<string, string> = {
+  info: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300',
+  warning: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  error: 'border-red-500/40 bg-red-500/10 text-red-300',
+};
+
+function LogsTab() {
+  const [search, setSearch] = useState('');
+  const [applied, setApplied] = useState('');
+  const [level, setLevel] = useState('');
+
+  const params = new URLSearchParams({ limit: '50' });
+  if (applied) params.set('search', applied);
+  if (level) params.set('level', level);
+
+  const activity = useApi<Paginated<ActivityItem>>(
+    `/api/admin/activity?${params.toString()}`,
+  );
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setApplied(search.trim());
+  }
+
+  return (
+    <div>
+      <form
+        onSubmit={submit}
+        className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/40 p-4"
+      >
+        <input
+          className={`${inputClass} max-w-xs`}
+          placeholder="Rechercher dans le journal…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <select
+          className={selectClass}
+          value={level}
+          onChange={(event) => setLevel(event.target.value)}
+        >
+          <option value="">Tous les niveaux</option>
+          <option value="info">Info</option>
+          <option value="warning">Avertissement</option>
+          <option value="error">Erreur</option>
+        </select>
+        <button type="submit" className={buttonPrimary}>
+          Filtrer
+        </button>
+      </form>
+
+      {activity.loading ? (
+        <div className="mt-6">
+          <LoadingState label="Chargement du journal…" />
+        </div>
+      ) : null}
+      {activity.error ? (
+        <div className="mt-6">
+          <ErrorState message={activity.error} />
+        </div>
+      ) : null}
+
+      <div className={`${cardClass} mt-6`}>
+        {(activity.data?.items ?? []).length === 0 ? (
+          <p className="text-sm text-slate-500">Aucune entrée.</p>
+        ) : (
+          <ul className="divide-y divide-slate-800">
+            {(activity.data?.items ?? []).map((item) => (
+              <li key={item.id} className="py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={LEVEL_TONE[item.level] ?? undefined}>
+                      {item.level}
+                    </Badge>
+                    <p className="text-sm text-slate-200">
+                      {item.description}
+                    </p>
+                  </div>
+                  <span className="text-xs text-slate-500">
+                    {formatDateTime(item.createdAt)}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {item.user ? `${item.user.fullname} · ` : ''}
+                  {item.action}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

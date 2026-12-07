@@ -14,7 +14,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
@@ -27,6 +27,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { AdminService } from './admin.service';
 import {
   QueryAdminListDto,
+  QueryAdminResourcesDto,
   QueryAdminSubmissionsDto,
   UpdateHackathonStatusDto,
 } from './dto/admin-query.dto';
@@ -42,6 +43,11 @@ class QueryActivityDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['info', 'warning', 'error'])
   level?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  search?: string;
 }
 
 @ApiTags('admin')
@@ -151,6 +157,12 @@ export class AdminController {
     };
   }
 
+  @Get('resources')
+  @ApiOperation({ summary: 'Lister toutes les ressources' })
+  async resources(@Query() query: QueryAdminResourcesDto) {
+    return { success: true, ...(await this.adminService.resources(query)) };
+  }
+
   @Get('activity')
   @ApiOperation({ summary: "Journal d'activité de la plateforme" })
   async activity(@Query() query: QueryActivityDto) {
@@ -161,6 +173,7 @@ export class AdminController {
         query.limit,
         query.userId,
         query.level,
+        query.search,
       )),
     };
   }

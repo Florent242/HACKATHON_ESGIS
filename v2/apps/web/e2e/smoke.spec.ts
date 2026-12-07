@@ -61,6 +61,35 @@ test.describe('Parcours public', () => {
     await expect(page).toHaveURL(/\/hackathons$/);
     await expect(page.getByRole('combobox').first()).toHaveValue('active');
   });
+
+  test('affiche les pages d’information', async ({ page }) => {
+    await page.goto('/faq');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Foire aux questions',
+    );
+    await expect(
+      page.getByText('Comment participer aux hackathons ?'),
+    ).toBeVisible();
+
+    await page.goto('/sponsors');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Nos sponsors',
+    );
+    await expect(page.getByText('TechCorp')).toBeVisible();
+
+    await page.goto('/resources');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Ressources d’apprentissage',
+    );
+    await expect(page.getByText('Ressources sécurité')).toBeVisible();
+
+    await page.goto('/contact');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Contactez-nous',
+    );
+    await expect(page.getByLabel('Nom')).toBeVisible();
+    await expect(page.getByLabel('Message')).toBeVisible();
+  });
 });
 
 test.describe('Authentification', () => {

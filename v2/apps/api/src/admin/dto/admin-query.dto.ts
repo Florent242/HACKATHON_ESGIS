@@ -54,3 +54,17 @@ export class QueryAdminListDto extends PaginationQueryDto {
   @IsEnum(UserRole)
   role?: UserRole;
 }
+
+export class QueryAdminResourcesDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ example: 'guide' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  search?: string;
+
+  @ApiPropertyOptional({ example: 'document' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  type?: string;
+}

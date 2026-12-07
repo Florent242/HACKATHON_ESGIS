@@ -57,6 +57,24 @@ export interface ChallengeDetail extends ChallengeSummary {
   };
 }
 
+export interface AdminChallenge extends ChallengeSummary {
+  createdAt: string;
+  createdBy?: UserSummary;
+  _count?: { submissions: number; solves: number; flags: number };
+}
+
+export interface AdminResource {
+  id: number;
+  hackathonId: number;
+  title: string;
+  description: string | null;
+  type: string;
+  url: string;
+  createdAt: string;
+  hackathon: { id: number; name: string };
+  createdBy: UserSummary;
+}
+
 export interface Team {
   id: number;
   name: string;

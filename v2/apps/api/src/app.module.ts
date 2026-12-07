@@ -8,6 +8,7 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { ChallengesModule } from './challenges/challenges.module';
 import { ActivityLogModule } from './common/services/activity-log.service';
+import { ContactModule } from './contact/contact.module';
 import { MailModule } from './common/mail/mail.service';
 import { StorageModule } from './common/storage/storage.module';
 import { validateEnv } from './config/env.validation';
@@ -59,6 +60,7 @@ import { UsersModule } from './users/users.module';
     PhasesModule,
     ResourcesModule,
     NotificationsModule,
+    ContactModule,
     ScoresModule,
     ExecutionModule,
     MessagesModule,

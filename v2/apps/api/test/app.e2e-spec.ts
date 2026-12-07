@@ -556,6 +556,44 @@ describe('EsgisHub API (e2e)', () => {
     });
   });
 
+  describe('Contact', () => {
+    it('enregistre un message de contact et journalise l’action', async () => {
+      const payload = {
+        name: 'Awa Diallo',
+        email: `awa_${stamp}@example.com`,
+        subject: 'Inscription au hackathon',
+        message: 'Bonjour, comment inscrire mon équipe au prochain hackathon ?',
+      };
+
+      const response = await request(server).post('/api/contact').send(payload);
+
+      expect(response.status).toBe(201);
+      expect(response.body.success).toBe(true);
+      expect(response.body.received).toBe(true);
+
+      const log = await prisma.activityLog.findFirst({
+        where: { action: 'contact.message', description: { contains: payload.email } },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      expect(log).not.toBeNull();
+      expect(log?.level).toBe('info');
+      expect(log?.data).toContain(payload.subject);
+    });
+
+    it('refuse un message invalide', async () => {
+      const response = await request(server).post('/api/contact').send({
+        name: 'A',
+        email: 'pas-un-email',
+        subject: '',
+        message: 'court',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.success).toBe(false);
+    });
+  });
+
   describe('Erreurs et ressources inexistantes', () => {
     it('renvoie 404 sur un hackathon inconnu', async () => {
       const response = await request(server).get('/api/hackathons/999999');

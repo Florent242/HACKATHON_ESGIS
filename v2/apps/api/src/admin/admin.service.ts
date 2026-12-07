@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import {
   QueryAdminListDto,
+  QueryAdminResourcesDto,
   QueryAdminSubmissionsDto,
 } from './dto/admin-query.dto';
 import { QueryAdminUsersDto } from './dto/query-admin-users.dto';
@@ -430,11 +431,55 @@ export class AdminService {
     });
   }
 
+  async resources(query: QueryAdminResourcesDto) {
+    const where: Prisma.ResourceWhereInput = {};
+
+    if (query.search) {
+      where.OR = [
+        { title: { contains: query.search } },
+        { description: { contains: query.search } },
+        { url: { contains: query.search } },
+      ];
+    }
+    if (query.type) {
+      where.type = query.type;
+    }
+
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.resource.findMany({
+        where,
+        include: {
+          hackathon: { select: { id: true, name: true } },
+          createdBy: {
+            select: { id: true, username: true, fullname: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.resource.count({ where }),
+    ]);
+
+    return {
+      items,
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
   async activity(
     page: number,
     limit: number,
     userId?: number,
     level?: string,
+    search?: string,
   ) {
     const where: Prisma.ActivityLogWhereInput = {};
     if (userId) {
@@ -442,6 +487,12 @@ export class AdminService {
     }
     if (level) {
       where.level = level;
+    }
+    if (search) {
+      where.OR = [
+        { action: { contains: search } },
+        { description: { contains: search } },
+      ];
     }
 
     const skip = (page - 1) * limit;
