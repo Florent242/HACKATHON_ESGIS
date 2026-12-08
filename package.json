@@ -1,10 +1,11 @@
 {
-  "name": "esgishub-v2",
+  "name": "esgishub",
   "version": "0.1.0",
   "private": true,
-  "description": "Nouvelle plateforme EsgisHub : NestJS + Prisma + Next.js",
+  "description": "Plateforme EsgisHub : API NestJS + Prisma et frontend Next.js",
   "workspaces": [
-    "apps/*",
+    "backend",
+    "frontend",
     "packages/*"
   ],
   "scripts": {
@@ -13,17 +14,17 @@
     "build": "npm run build --workspace @esgishub/contracts && npm run build --workspace @esgishub/api && npm run build --workspace @esgishub/web",
     "build:api": "npm run build --workspace @esgishub/api",
     "build:web": "npm run build --workspace @esgishub/web",
-    "db:generate": "cd apps/api && npx dotenv -e ../../.env -- prisma generate",
-    "db:migrate": "cd apps/api && npx dotenv -e ../../.env -- prisma migrate dev",
-    "db:deploy": "cd apps/api && npx dotenv -e ../../.env -- prisma migrate deploy",
-    "db:seed": "cd apps/api && npx dotenv -e ../../.env -- tsx prisma/seed.ts",
-    "db:studio": "cd apps/api && npx dotenv -e ../../.env -- prisma studio",
+    "db:generate": "cd backend && npx dotenv -e ../.env -- prisma generate",
+    "db:migrate": "cd backend && npx dotenv -e ../.env -- prisma migrate dev",
+    "db:deploy": "cd backend && npx dotenv -e ../.env -- prisma migrate deploy",
+    "db:seed": "cd backend && npx dotenv -e ../.env -- tsx prisma/seed.ts",
+    "db:studio": "cd backend && npx dotenv -e ../.env -- prisma studio",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:smoke": "bash scripts/smoke.sh",
     "test:e2e": "npm run test:e2e --workspace @esgishub/api",
     "test:e2e:web": "npm run test:e2e --workspace @esgishub/web",
-    "db:migrate:php": "cd apps/api && npx dotenv -e ../../.env -- tsx scripts/migrate-php.ts"
+    "db:migrate:php": "cd backend && npx dotenv -e ../.env -- tsx scripts/migrate-php.ts"
   },
   "engines": {
     "node": ">=20.18"

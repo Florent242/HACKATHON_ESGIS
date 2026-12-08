@@ -36,7 +36,7 @@ export default function HomePage() {
     <main className="mx-auto max-w-6xl px-6 py-16">
       <section className="max-w-3xl">
         <p className="mb-4 text-sm font-semibold uppercase tracking-[0.3em] text-cyan-400">
-          EsgisHub v2
+          EsgisHub
         </p>
         <h1 className="text-4xl font-bold leading-tight text-white sm:text-6xl">
           La plateforme des hackers,

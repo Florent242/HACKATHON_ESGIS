@@ -40,7 +40,7 @@ export default function RootLayout({
               ))}
             </nav>
             <p className="text-sm text-slate-600">
-              EsgisHub v2 — NestJS · Prisma · Next.js
+              EsgisHub — NestJS · Prisma · Next.js
             </p>
           </div>
         </footer>
