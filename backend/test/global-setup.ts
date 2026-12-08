@@ -12,7 +12,7 @@ import {
 } from './e2e-config';
 
 const API_ROOT = join(__dirname, '..');
-const PISTON_SCRIPT = join(API_ROOT, '../../scripts/mock-piston.js');
+const PISTON_SCRIPT = join(API_ROOT, '../scripts/mock-piston.js');
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {

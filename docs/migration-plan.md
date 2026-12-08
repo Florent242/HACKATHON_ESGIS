@@ -10,7 +10,7 @@ Migration progressive de type **Strangler Fig**, désormais terminée :
 - le legacy PHP a été supprimé une fois les parcours critiques couverts
   (branche `chore/remove-php-legacy`, tag `php-baseline` pour rollback).
 
-> État au 8 décembre 2026 : legacy supprimé, application unique dans `v2/`.
+> État au 8 décembre 2026 : legacy supprimé, application unique à la racine du dépôt (backend/ + frontend/).
 > Seule la vérification email / OTP reste à concevoir (voir Phase 2).
 
 ## Phase 0 — Stabiliser la source de vérité
@@ -27,15 +27,15 @@ Migration progressive de type **Strangler Fig**, désormais terminée :
    - les éventuels secrets présents dans l'historique Git.
 6. Geler les nouvelles fonctionnalités PHP.
 7. [x] Supprimer le legacy PHP (branche `chore/remove-php-legacy`) et conserver
-   le dump SQL dans `apps/api/test/fixtures/hackathon_db.sql`.
+   le dump SQL dans `backend/test/fixtures/hackathon_db.sql`.
 
 ## Phase 1 — Contrat et données
 
 1. [x] Dump de la base de production
-   (`apps/api/test/fixtures/hackathon_db.sql`).
-2. [x] Comparer le dump avec `apps/api/prisma/schema.prisma`.
+   (`backend/test/fixtures/hackathon_db.sql`).
+2. [x] Comparer le dump avec `backend/prisma/schema.prisma`.
 3. [x] Script de migration TypeScript idempotent
-   (`apps/api/scripts/migrate-php.ts`, `--dry-run`, `--reset --yes`).
+   (`backend/scripts/migrate-php.ts`, `--dry-run`, `--reset --yes`).
 4. [x] Vérifier :
    - les hashes bcrypt `$2y$` (conservés, compatibles `bcryptjs`) ;
    - la conversion des points (`VARCHAR` → `INT`) ;

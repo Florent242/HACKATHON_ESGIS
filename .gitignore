@@ -5,14 +5,33 @@
 
 # Dépendances
 node_modules/
+.pnp
+.pnp.js
 
-# Fichiers temporaires et builds
-*.log
-*.cache
-build/
+# Build et artefacts
 dist/
 .next/
+out/
+build/
+*.tsbuildinfo
+*.log
+*.cache
 
-# Système d'exploitation
+# Base SQLite locale de Prisma
+backend/prisma/*.db
+backend/prisma/*.db-journal
+
+# Fichiers uploadés en développement (stockage local)
+backend/var/
+
+# Système d'exploitation et éditeurs
 .DS_Store
 Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
