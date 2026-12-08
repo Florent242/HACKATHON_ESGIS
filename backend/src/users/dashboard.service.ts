@@ -362,12 +362,12 @@ export class DashboardService {
 
     if (query.search) {
       where.OR = [
-        { username: { contains: query.search } },
-        { fullname: { contains: query.search } },
+        { username: { contains: query.search, mode: 'insensitive' } },
+        { fullname: { contains: query.search, mode: 'insensitive' } },
       ];
     }
     if (query.school) {
-      where.school = { contains: query.school };
+      where.school = { contains: query.school, mode: 'insensitive' };
     }
 
     const skip = (query.page - 1) * query.limit;

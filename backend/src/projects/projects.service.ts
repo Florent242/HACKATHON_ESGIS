@@ -137,7 +137,7 @@ export class ProjectsService {
       where.status = query.status;
     }
     if (query.search) {
-      where.name = { contains: query.search };
+      where.name = { contains: query.search, mode: 'insensitive' };
     }
 
     const skip = (query.page - 1) * query.limit;

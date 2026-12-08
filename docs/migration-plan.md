@@ -45,7 +45,7 @@ Migration progressive de type **Strangler Fig**, désormais terminée :
 
 La reprise est couverte par `test/php-migration.e2e-spec.ts` : un conteneur
 MySQL source est chargé avec le dump et des fixtures, puis le test valide le
-dry-run, l'import et une seconde exécution sans doublon.
+dry-run, l'import vers PostgreSQL et une seconde exécution sans doublon.
 
 ## Phase 2 — Auth & users
 

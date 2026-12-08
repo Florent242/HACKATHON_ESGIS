@@ -29,7 +29,7 @@ Git `php-baseline` pour référence ou rollback.
 | Couche | Technologie |
 |---|---|
 | Backend | NestJS 11 + TypeScript |
-| ORM / DB | Prisma 6 + MySQL 8 |
+| ORM / DB | Prisma 6 + PostgreSQL 16 |
 | Auth | JWT access + refresh token en cookies `httpOnly` |
 | Validation | `class-validator` / `class-transformer` |
 | Documentation API | Swagger (`/api/docs`) |
@@ -38,7 +38,7 @@ Git `php-baseline` pour référence ou rollback.
 | File d'attente | BullMQ + Redis (exécution de code, tâches async) |
 | Stockage fichiers | Disque local ou S3 / MinIO / Scaleway / R2 |
 | Tests | Jest + Supertest + Testcontainers (API), Playwright (web) |
-| Infra locale | Docker Compose (MySQL + Redis + MinIO) |
+| Infra locale | Docker Compose (PostgreSQL + Redis + MinIO) |
 | Déploiement | Docker : images API et frontend indépendantes |
 
 ## Structure du dépôt
@@ -76,7 +76,7 @@ Git `php-baseline` pour référence ou rollback.
 ├── scripts/
 │   ├── smoke.sh
 │   └── mock-piston.js
-├── docker-compose.yml       # infra locale (MySQL, Redis, MinIO)
+├── docker-compose.yml       # infra locale (PostgreSQL, Redis, MinIO)
 ├── docker-compose.prod.yml  # API + worker + frontend
 ├── package.json             # workspaces npm
 ├── package-lock.json
@@ -106,8 +106,8 @@ Renseigner `JWT_ACCESS_SECRET` et `JWT_REFRESH_SECRET` dans `.env`.
 
 Remplacer également les valeurs `a-definir` :
 
-- `MYSQL_ROOT_CREDENTIAL` et `MYSQL_APP_CREDENTIAL` (identifiants MySQL) ;
-- `DATABASE_URL`, avec le même mot de passe que `MYSQL_APP_CREDENTIAL` ;
+- `POSTGRES_USER`, `POSTGRES_DB` et `POSTGRES_APP_CREDENTIAL` (identifiants PostgreSQL) ;
+- `DATABASE_URL`, avec le même mot de passe que `POSTGRES_APP_CREDENTIAL` ;
 - `MINIO_ROOT_CREDENTIAL` si le stockage S3/MinIO local est utilisé.
 
 Aucun identifiant n'est codé en dur dans les fichiers suivis : `docker-compose.yml`
@@ -116,12 +116,12 @@ et `docker-compose.prod.yml` les lisent depuis `.env`.
 ### 2. Base de données, Redis et stockage
 
 ```bash
-docker compose up -d mysql redis minio
+docker compose up -d postgres redis minio
 ```
 
 | Service | Port local | Identifiants |
 |---|---|---|
-| MySQL | `localhost:3307` | `MYSQL_USER` / `MYSQL_APP_CREDENTIAL`, base `MYSQL_DATABASE` |
+| PostgreSQL | `localhost:5433` | `POSTGRES_USER` / `POSTGRES_APP_CREDENTIAL`, base `POSTGRES_DB` |
 | Redis | `localhost:6380` | — |
 | MinIO | `localhost:9000` (console `9001`) | `MINIO_ROOT_USER` / `MINIO_ROOT_CREDENTIAL` |
 
@@ -185,17 +185,18 @@ Tous les scripts se lancent **depuis la racine du dépôt**.
 npm run test:e2e
 ```
 
-La suite démarre elle-même deux conteneurs jetables (MySQL 8.4 et Redis 7),
+La suite démarre elle-même deux conteneurs jetables (PostgreSQL 16 et Redis 7),
 applique les migrations Prisma, lance un faux moteur Piston puis exerce l'API :
 auth et sessions, hackathons, équipes et invitations, challenges et flags,
 phases et qualifications, projets et évaluations, uploads locaux, exécution
 asynchrone BullMQ, administration et erreurs HTTP. Les conteneurs sont supprimés
 à la fin.
 
-Une suite dédiée démarre un MySQL source chargé depuis
+Une suite dédiée démarre un MySQL source (base PHP historique) chargé depuis
 `backend/test/fixtures/hackathon_db.sql` et des fixtures PHP, puis vérifie le
-dry-run, l'import réel et l'idempotence. Prérequis : Docker et les images
-`mysql:8.4` / `redis:7-alpine` (ou un accès réseau pour les tirer).
+dry-run, l'import réel et l'idempotence vers PostgreSQL. Prérequis : Docker et
+les images `postgres:16-alpine` / `redis:7-alpine` / `mysql:8.4` (ou un accès
+réseau pour les tirer).
 
 ### Web — Playwright
 
@@ -523,8 +524,8 @@ chargement, les mutations, les alertes et la protection des routes.
 
 ## Prisma et migration des données
 
-Le schéma est basé sur le dump SQL historique
-(`backend/test/fixtures/hackathon_db.sql`), nettoyé :
+Le schéma cible utilise **PostgreSQL 16**. Il est basé sur le dump SQL
+historique (`backend/test/fixtures/hackathon_db.sql`, MySQL), nettoyé :
 
 - relations explicites et clés étrangères typées ;
 - `challenge_submissions.submission_value` ajouté (présent dans le code PHP
@@ -541,10 +542,17 @@ Le schéma est basé sur le dump SQL historique
 - `project_attachments` pour les livrables ;
 - enums Prisma pour les rôles, statuts, difficultés et types de tokens.
 
+Les migrations Prisma ont été **régénérées pour PostgreSQL** : l'historique
+MySQL n'est plus utilisé. Une base existante repart donc d'une base vide
+(`prisma migrate deploy`), puis les données sont importées avec le script
+ci-dessous. PostgreSQL étant sensible à la casse par défaut, les identifiants
+(email / username) et les recherches textuelles utilisent `mode: 'insensitive'`
+pour conserver le comportement de MySQL.
+
 ### Migrer les données existantes
 
-Le scaffold crée une base neuve. Pour reprendre les données de l'ancienne base
-PHP, le dépôt fournit un script idempotent
+Le scaffold crée une base PostgreSQL neuve. Pour reprendre les données de
+l'ancienne base PHP (MySQL), le dépôt fournit un script idempotent
 (`backend/scripts/migrate-php.ts`) qui mappe les 21 tables historiques vers le
 schéma Prisma :
 
@@ -576,7 +584,7 @@ ignore les lignes orphelines en les signalant. Un rapport
 
 Le backend et le frontend sont **deux applications et deux images distinctes**.
 L'API ne dépend jamais du frontend : son image ne contient aucun code Next.js,
-elle ne requiert que MySQL et Redis, et elle continue de fonctionner si le
+elle ne requiert que PostgreSQL et Redis, et elle continue de fonctionner si le
 frontend est arrêté ou redéployé. Le frontend, lui, a besoin de joindre l'API.
 
 ### Images Docker
@@ -618,17 +626,16 @@ cp .env.example .env       # renseigner les secrets et les URLs publiques
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Le compose exige `MYSQL_ROOT_CREDENTIAL`, `MYSQL_DATABASE`, `MYSQL_USER` et
-`MYSQL_APP_CREDENTIAL` dans `.env` (aucun identifiant par défaut n'est codé en
-dur).
+Le compose exige `POSTGRES_USER`, `POSTGRES_DB` et `POSTGRES_APP_CREDENTIAL`
+dans `.env` (aucun identifiant par défaut n'est codé en dur).
 
 | Service | Rôle | Dépend de |
 |---|---|---|
-| `mysql` | base de données | — |
+| `postgres` | base de données PostgreSQL | — |
 | `redis` | file BullMQ | — |
-| `migrate` | applique les migrations puis s'arrête | `mysql` |
-| `api` | API HTTP (`:4000`) | `mysql`, `redis`, `migrate` |
-| `worker` | exécution de code, sans port HTTP | `mysql`, `redis`, `migrate` |
+| `migrate` | applique les migrations puis s'arrête | `postgres` |
+| `api` | API HTTP (`:4000`) | `postgres`, `redis`, `migrate` |
+| `worker` | exécution de code, sans port HTTP | `postgres`, `redis`, `migrate` |
 | `web` | frontend (`:3000`) | `api` |
 
 Le volume `uploads` est partagé par `api` (stockage local). En production

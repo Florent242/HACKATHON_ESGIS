@@ -1,7 +1,7 @@
 # Déploiement découplé : trois processus indépendants.
 #   docker compose -f docker-compose.prod.yml up -d --build
 #
-# - `api`     : API NestJS (HTTP), ne dépend que de MySQL + Redis
+# - `api`     : API NestJS (HTTP), ne dépend que de PostgreSQL + Redis
 # - `worker`  : worker BullMQ (aucun port HTTP)
 # - `web`     : frontend Next.js, joint l'API par le réseau interne
 #
@@ -11,18 +11,17 @@
 # sont surchargées ci-dessous.
 
 services:
-  mysql:
-    image: mysql:8.4
+  postgres:
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_CREDENTIAL:?Definir les identifiants MySQL dans .env}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:?Definir MYSQL_DATABASE dans .env}
-      MYSQL_USER: ${MYSQL_USER:?Definir MYSQL_USER dans .env}
-      MYSQL_PASSWORD: ${MYSQL_APP_CREDENTIAL:?Definir les identifiants MySQL dans .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Definir POSTGRES_USER dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Definir POSTGRES_DB dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_APP_CREDENTIAL:?Definir POSTGRES_APP_CREDENTIAL dans .env}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_CREDENTIAL}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -45,9 +44,9 @@ services:
       target: migrate
     env_file: .env
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_APP_CREDENTIAL}@mysql:3306/${MYSQL_DATABASE}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_APP_CREDENTIAL}@postgres:5432/${POSTGRES_DB}?schema=public
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
     restart: "no"
 
@@ -59,7 +58,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_APP_CREDENTIAL}@mysql:3306/${MYSQL_DATABASE}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_APP_CREDENTIAL}@postgres:5432/${POSTGRES_DB}?schema=public
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: /app/var/uploads
     ports:
@@ -67,7 +66,7 @@ services:
     volumes:
       - uploads:/app/var/uploads
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -95,11 +94,11 @@ services:
     environment:
       NODE_ENV: production
       EXECUTION_WORKER_ONLY: "true"
-      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_APP_CREDENTIAL}@mysql:3306/${MYSQL_DATABASE}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_APP_CREDENTIAL}@postgres:5432/${POSTGRES_DB}?schema=public
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: /app/var/uploads
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -125,6 +124,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  mysql_data:
+  postgres_data:
   redis_data:
   uploads:

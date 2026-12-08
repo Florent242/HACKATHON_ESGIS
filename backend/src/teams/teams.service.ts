@@ -165,7 +165,7 @@ export class TeamsService {
       where.hackathonId = query.hackathonId;
     }
     if (query.search) {
-      where.name = { contains: query.search };
+      where.name = { contains: query.search, mode: 'insensitive' };
     }
 
     const skip = (query.page - 1) * query.limit;
@@ -243,7 +243,10 @@ export class TeamsService {
 
     const user = await this.prisma.user.findFirst({
       where: {
-        OR: [{ email: dto.identifier }, { username: dto.identifier }],
+        OR: [
+          { email: { equals: dto.identifier, mode: 'insensitive' } },
+          { username: { equals: dto.identifier, mode: 'insensitive' } },
+        ],
       },
       select: { id: true, username: true, fullname: true, status: true },
     });

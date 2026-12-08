@@ -57,8 +57,8 @@ export class ResourcesService {
     }
     if (query.search) {
       where.OR = [
-        { title: { contains: query.search } },
-        { description: { contains: query.search } },
+        { title: { contains: query.search, mode: 'insensitive' } },
+        { description: { contains: query.search, mode: 'insensitive' } },
       ];
     }
 

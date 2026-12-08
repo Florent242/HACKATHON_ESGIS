@@ -141,10 +141,10 @@ export class AdminService {
     }
     if (query.search) {
       where.OR = [
-        { username: { contains: query.search } },
-        { email: { contains: query.search } },
-        { fullname: { contains: query.search } },
-        { school: { contains: query.search } },
+        { username: { contains: query.search, mode: 'insensitive' } },
+        { email: { contains: query.search, mode: 'insensitive' } },
+        { fullname: { contains: query.search, mode: 'insensitive' } },
+        { school: { contains: query.search, mode: 'insensitive' } },
       ];
     }
 
@@ -213,9 +213,9 @@ export class AdminService {
 
     if (query.search) {
       where.OR = [
-        { username: { contains: query.search } },
-        { fullname: { contains: query.search } },
-        { email: { contains: query.search } },
+        { username: { contains: query.search, mode: 'insensitive' } },
+        { fullname: { contains: query.search, mode: 'insensitive' } },
+        { email: { contains: query.search, mode: 'insensitive' } },
       ];
     }
 
@@ -256,7 +256,7 @@ export class AdminService {
     const where: Prisma.HackathonWhereInput = {};
 
     if (query.search) {
-      where.name = { contains: query.search };
+      where.name = { contains: query.search, mode: 'insensitive' };
     }
 
     const skip = (query.page - 1) * query.limit;
@@ -299,7 +299,7 @@ export class AdminService {
     const where: Prisma.ChallengeWhereInput = {};
 
     if (query.search) {
-      where.title = { contains: query.search };
+      where.title = { contains: query.search, mode: 'insensitive' };
     }
 
     const skip = (query.page - 1) * query.limit;
@@ -338,7 +338,7 @@ export class AdminService {
     const where: Prisma.TeamWhereInput = {};
 
     if (query.search) {
-      where.name = { contains: query.search };
+      where.name = { contains: query.search, mode: 'insensitive' };
     }
 
     const skip = (query.page - 1) * query.limit;
@@ -436,9 +436,9 @@ export class AdminService {
 
     if (query.search) {
       where.OR = [
-        { title: { contains: query.search } },
-        { description: { contains: query.search } },
-        { url: { contains: query.search } },
+        { title: { contains: query.search, mode: 'insensitive' } },
+        { description: { contains: query.search, mode: 'insensitive' } },
+        { url: { contains: query.search, mode: 'insensitive' } },
       ];
     }
     if (query.type) {
@@ -490,8 +490,8 @@ export class AdminService {
     }
     if (search) {
       where.OR = [
-        { action: { contains: search } },
-        { description: { contains: search } },
+        { action: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
       ];
     }
 
