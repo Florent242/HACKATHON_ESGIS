@@ -179,11 +179,15 @@ export class AuthController {
 
   private setAuthCookies(res: Response, result: AuthResult): void {
     const secure = this.config.get<boolean>('COOKIE_SECURE', false);
+    const sameSite = this.config.get<'lax' | 'strict' | 'none'>(
+      'COOKIE_SAMESITE',
+      'lax',
+    );
 
     res.cookie(ACCESS_COOKIE, result.accessToken, {
       httpOnly: true,
       secure,
-      sameSite: 'lax',
+      sameSite,
       path: '/',
       maxAge: result.accessMaxAgeMs,
     });
@@ -191,15 +195,25 @@ export class AuthController {
     res.cookie(REFRESH_COOKIE, result.refreshToken, {
       httpOnly: true,
       secure,
-      sameSite: 'lax',
+      sameSite,
       path: '/api/auth',
       maxAge: result.refreshMaxAgeMs,
     });
   }
 
   private clearAuthCookies(res: Response): void {
-    res.clearCookie(ACCESS_COOKIE, { path: '/' });
-    res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
+    const secure = this.config.get<boolean>('COOKIE_SECURE', false);
+    const sameSite = this.config.get<'lax' | 'strict' | 'none'>(
+      'COOKIE_SAMESITE',
+      'lax',
+    );
+
+    res.clearCookie(ACCESS_COOKIE, { path: '/', secure, sameSite });
+    res.clearCookie(REFRESH_COOKIE, {
+      path: '/api/auth',
+      secure,
+      sameSite,
+    });
   }
 
   private metaFrom(req: Request) {

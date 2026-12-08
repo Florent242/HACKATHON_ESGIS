@@ -1,0 +1,130 @@
+# Déploiement découplé : trois processus indépendants.
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# - `api`     : API NestJS (HTTP), ne dépend que de MySQL + Redis
+# - `worker`  : worker BullMQ (aucun port HTTP)
+# - `web`     : frontend Next.js, joint l'API par le réseau interne
+#
+# Le frontend peut être déployé, mis à jour ou arrêté sans impacter l'API :
+# celle-ci reste joignable sur son propre port/domaine.
+# Les variables proviennent de `.env` (voir `.env.example`), les URLs internes
+# sont surchargées ci-dessous.
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hackathon_db}
+      MYSQL_USER: ${MYSQL_USER:-hackuser}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hackpass}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: migrate
+    env_file: .env
+    environment:
+      DATABASE_URL: mysql://${MYSQL_USER:-hackuser}:${MYSQL_PASSWORD:-hackpass}@mysql:3306/${MYSQL_DATABASE:-hackathon_db}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: mysql://${MYSQL_USER:-hackuser}:${MYSQL_PASSWORD:-hackpass}@mysql:3306/${MYSQL_DATABASE:-hackathon_db}
+      REDIS_URL: redis://redis:6379
+      UPLOAD_DIR: /app/var/uploads
+    ports:
+      - "4000:4000"
+    volumes:
+      - uploads:/app/var/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      EXECUTION_WORKER_ONLY: "true"
+      DATABASE_URL: mysql://${MYSQL_USER:-hackuser}:${MYSQL_PASSWORD:-hackpass}@mysql:3306/${MYSQL_DATABASE:-hackathon_db}
+      REDIS_URL: redis://redis:6379
+      UPLOAD_DIR: /app/var/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # Vide = proxy same-origin via les rewrites Next.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        API_URL: http://api:4000
+    environment:
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  redis_data:
+  uploads:

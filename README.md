@@ -20,6 +20,7 @@ Git `php-baseline` pour référence ou rollback.
 - [Pages du frontend](#pages-du-frontend)
 - [Règles métier](#règles-métier)
 - [Prisma et migration des données](#prisma-et-migration-des-données)
+- [Déploiement](#déploiement)
 - [Sécurité](#sécurité)
 - [État des chantiers](#état-des-chantiers)
 
@@ -38,12 +39,14 @@ Git `php-baseline` pour référence ou rollback.
 | Stockage fichiers | Disque local ou S3 / MinIO / Scaleway / R2 |
 | Tests | Jest + Supertest + Testcontainers (API), Playwright (web) |
 | Infra locale | Docker Compose (MySQL + Redis + MinIO) |
+| Déploiement | Docker : images API et frontend indépendantes |
 
 ## Structure du dépôt
 
 ```text
 .
 ├── backend/                 # API NestJS (Prisma, auth, métier, tests)
+│   ├── Dockerfile           # image API + cible `migrate`
 │   ├── prisma/
 │   │   ├── schema.prisma
 │   │   └── seed.ts
@@ -61,6 +64,7 @@ Git `php-baseline` pour référence ou rollback.
 │   └── test/
 │       └── fixtures/hackathon_db.sql
 ├── frontend/                # Application Next.js
+│   ├── Dockerfile           # image Next.js `standalone`
 │   ├── app/                 # routes App Router
 │   ├── components/          # composants UI partagés
 │   ├── lib/                 # api, hooks, types, format
@@ -72,7 +76,8 @@ Git `php-baseline` pour référence ou rollback.
 ├── scripts/
 │   ├── smoke.sh
 │   └── mock-piston.js
-├── docker-compose.yml
+├── docker-compose.yml       # infra locale (MySQL, Redis, MinIO)
+├── docker-compose.prod.yml  # API + worker + frontend
 ├── package.json             # workspaces npm
 ├── package-lock.json
 ├── tsconfig.base.json
@@ -466,8 +471,15 @@ PISTON_URL=http://localhost:2000 npm run dev:api
 | `/admin` | utilisateurs, hackathons, challenges, équipes, soumissions, ressources, journal |
 | `/resources`, `/faq`, `/sponsors`, `/contact` | pages publiques d'information |
 
-Le frontend consomme l'API via un rewrite `/api/*` (cookies `httpOnly` transmis
-automatiquement) et un rewrite `/uploads/*` pour le stockage local.
+Le frontend consomme l'API de deux façons possibles :
+
+- **même origine (défaut)** : rewrite Next `/api/*` vers `API_URL`, cookies
+  `httpOnly` transmis automatiquement, et rewrite `/uploads/*` pour le stockage
+  local ;
+- **domaines séparés** : appels directs vers `NEXT_PUBLIC_API_URL` (CORS +
+  cookies `SameSite=None; Secure`).
+
+Les deux modes sont détaillés dans [Déploiement](#déploiement).
 
 Les composants partagés (`components/ui.tsx`, `site-header.tsx`,
 `auth-guard.tsx`) et les hooks (`lib/hooks.ts`, `lib/api.ts`) centralisent le
@@ -551,6 +563,127 @@ ignore les lignes orphelines en les signalant. Un rapport
 - `flags.value` : conservé tel quel (à hasher en production) ;
 - `users.password` : hashes bcrypt `$2y$` conservés, vérifiés par `bcryptjs`.
 
+## Déploiement
+
+Le backend et le frontend sont **deux applications et deux images distinctes**.
+L'API ne dépend jamais du frontend : son image ne contient aucun code Next.js,
+elle ne requiert que MySQL et Redis, et elle continue de fonctionner si le
+frontend est arrêté ou redéployé. Le frontend, lui, a besoin de joindre l'API.
+
+### Images Docker
+
+Chaque image ne copie que son application (le contexte de build reste la racine
+pour les workspaces npm, mais le code de l'autre application est exclu par
+`.dockerignore`) :
+
+```bash
+# API NestJS (HTTP)
+docker build -f backend/Dockerfile -t esgishub-api .
+
+# Worker BullMQ (même image, mode worker)
+# lancé plus bas avec EXECUTION_WORKER_ONLY=true
+
+# Frontend Next.js (standalone)
+docker build -f frontend/Dockerfile -t esgishub-web .
+```
+
+Les variables `API_URL` et `NEXT_PUBLIC_API_URL` du frontend sont **figées au
+build** (variables Next.js) : il faut reconstruire l'image pour les changer.
+
+### Migrations
+
+L'image API expose une cible `migrate` (client Prisma + migrations) :
+
+```bash
+docker build --target migrate -f backend/Dockerfile -t esgishub-migrate .
+docker run --rm --env-file .env esgishub-migrate
+```
+
+Cette commande applique `prisma migrate deploy` et se termine : c'est un job
+one-shot, à exécuter avant de démarrer l'API.
+
+### Compose de production
+
+```bash
+cp .env.example .env       # renseigner les secrets et les URLs publiques
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+| Service | Rôle | Dépend de |
+|---|---|---|
+| `mysql` | base de données | — |
+| `redis` | file BullMQ | — |
+| `migrate` | applique les migrations puis s'arrête | `mysql` |
+| `api` | API HTTP (`:4000`) | `mysql`, `redis`, `migrate` |
+| `worker` | exécution de code, sans port HTTP | `mysql`, `redis`, `migrate` |
+| `web` | frontend (`:3000`) | `api` |
+
+Le volume `uploads` est partagé par `api` (stockage local). En production
+multi-instances, préférer `STORAGE_DRIVER=s3` (MinIO, Scaleway, R2, AWS) : les
+uploads ne dépendent alors plus d'un volume local.
+
+### Mode 1 — même origine (recommandé)
+
+Le navigateur ne parle qu'au frontend ; Next proxifie les appels vers l'API.
+
+| Où | Variable | Valeur |
+|---|---|---|
+| build web | `API_URL` | `http://api:4000` (réseau Docker) ou URL interne |
+| build web | `NEXT_PUBLIC_API_URL` | *(vide)* |
+| api | `CORS_ORIGIN` | `https://app.example.com` |
+| api | `COOKIE_SECURE` | `true` |
+| api | `COOKIE_SAMESITE` | `lax` |
+
+Le domaine public du frontend peut être servi par un reverse proxy TLS ; l'API
+peut rester interne ou être exposée séparément (Swagger, clients tiers).
+
+### Mode 2 — domaines séparés
+
+L'API est sur `https://api.example.com`, le frontend sur
+`https://app.example.com` :
+
+| Où | Variable | Valeur |
+|---|---|---|
+| build web | `API_URL` | `https://api.example.com` |
+| build web | `NEXT_PUBLIC_API_URL` | `https://api.example.com` |
+| api | `CORS_ORIGIN` | `https://app.example.com` |
+| api | `COOKIE_SECURE` | `true` |
+| api | `COOKIE_SAMESITE` | `none` |
+
+```bash
+docker build -f frontend/Dockerfile \
+  --build-arg API_URL=https://api.example.com \
+  --build-arg NEXT_PUBLIC_API_URL=https://api.example.com \
+  -t esgishub-web .
+```
+
+`SameSite=None` exige HTTPS (le backend refuse `none` sans
+`COOKIE_SECURE=true`). `CORS_ORIGIN` accepte plusieurs origines séparées par
+des virgules. Les URLs d'uploads stockées en base (`/uploads/...`) sont
+préfixées côté frontend par l'origine de l'API.
+
+### Variables par application
+
+| Application | Variables indispensables |
+|---|---|
+| API | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `REDIS_URL`, `CORS_ORIGIN`, `COOKIE_SECURE`, `COOKIE_SAMESITE`, `APP_URL` |
+| Worker | `DATABASE_URL`, `REDIS_URL`, `EXECUTION_WORKER_ONLY=true` |
+| Frontend (build) | `API_URL`, `NEXT_PUBLIC_API_URL` (optionnel) |
+
+`APP_URL` reste l'URL publique du frontend : elle sert uniquement à construire
+les liens de réinitialisation de mot de passe.
+
+### Vérifier le déploiement
+
+```bash
+curl http://localhost:4000/api/health
+# {"status":"ok","service":"esgishub-api","database":"up"}
+
+curl -I http://localhost:3000/
+```
+
+
+
 ## Sécurité
 
 - Helmet et limitation de débit globale (`@nestjs/throttler`, 300 req/min/IP)
@@ -561,7 +694,8 @@ ignore les lignes orphelines en les signalant. Un rapport
 - Les secrets de l'ancienne base PHP (mot de passe MySQL et `JWT_SECRET`)
   doivent être rotationnés. Le tag `php-baseline` conserve l'ancien historique.
 - En production : `COOKIE_SECURE=true`, HTTPS obligatoire, `CORS_ORIGIN` limité
-  au domaine du frontend.
+  au domaine du frontend. Si l'API est sur un autre domaine que le frontend,
+  ajouter `COOKIE_SAMESITE=none` (refusé sans HTTPS).
 - Les flags CTF ne doivent pas être stockés en clair : prévoir un hash.
 - L'exécution de code passe par une file BullMQ et un moteur isolé
   (Judge0/Piston) ; en production, lancer le worker dans un processus dédié
