@@ -104,6 +104,15 @@ openssl rand -base64 48
 
 Renseigner `JWT_ACCESS_SECRET` et `JWT_REFRESH_SECRET` dans `.env`.
 
+Remplacer également les valeurs `a-definir` :
+
+- `MYSQL_ROOT_CREDENTIAL` et `MYSQL_APP_CREDENTIAL` (identifiants MySQL) ;
+- `DATABASE_URL`, avec le même mot de passe que `MYSQL_APP_CREDENTIAL` ;
+- `MINIO_ROOT_CREDENTIAL` si le stockage S3/MinIO local est utilisé.
+
+Aucun identifiant n'est codé en dur dans les fichiers suivis : `docker-compose.yml`
+et `docker-compose.prod.yml` les lisent depuis `.env`.
+
 ### 2. Base de données, Redis et stockage
 
 ```bash
@@ -112,9 +121,9 @@ docker compose up -d mysql redis minio
 
 | Service | Port local | Identifiants |
 |---|---|---|
-| MySQL | `localhost:3307` | `hackuser` / `hackpass`, base `hackathon_db` |
+| MySQL | `localhost:3307` | `MYSQL_USER` / `MYSQL_APP_CREDENTIAL`, base `MYSQL_DATABASE` |
 | Redis | `localhost:6380` | — |
-| MinIO | `localhost:9000` (console `9001`) | `esgishub` / `esgishub-secret` |
+| MinIO | `localhost:9000` (console `9001`) | `MINIO_ROOT_USER` / `MINIO_ROOT_CREDENTIAL` |
 
 Les ports sont décalés pour éviter les conflits avec des services déjà installés.
 Le bucket `esgishub` est créé automatiquement au démarrage de l'API en mode S3.

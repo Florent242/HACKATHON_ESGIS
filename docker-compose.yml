@@ -4,16 +4,16 @@ services:
     container_name: esgishub-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: hackathon_db
-      MYSQL_USER: hackuser
-      MYSQL_PASSWORD: hackpass
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_CREDENTIAL:?Definir MYSQL_ROOT_CREDENTIAL dans .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Definir MYSQL_DATABASE dans .env}
+      MYSQL_USER: ${MYSQL_USER:?Definir MYSQL_USER dans .env}
+      MYSQL_PASSWORD: ${MYSQL_APP_CREDENTIAL:?Definir MYSQL_APP_CREDENTIAL dans .env}
     ports:
       - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_CREDENTIAL}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -24,8 +24,8 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: esgishub
-      MINIO_ROOT_PASSWORD: esgishub-secret
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Definir MINIO_ROOT_USER dans .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_CREDENTIAL:?Definir MINIO_ROOT_CREDENTIAL dans .env}
     ports:
       - "9000:9000"
       - "9001:9001"
