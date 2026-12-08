@@ -15,14 +15,14 @@ services:
     image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-hackathon_db}
-      MYSQL_USER: ${MYSQL_USER:-hackuser}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hackpass}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_CREDENTIAL:?Definir les identifiants MySQL dans .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Definir MYSQL_DATABASE dans .env}
+      MYSQL_USER: ${MYSQL_USER:?Definir MYSQL_USER dans .env}
+      MYSQL_PASSWORD: ${MYSQL_APP_CREDENTIAL:?Definir les identifiants MySQL dans .env}
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_CREDENTIAL}"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -45,7 +45,7 @@ services:
       target: migrate
     env_file: .env
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER:-hackuser}:${MYSQL_PASSWORD:-hackpass}@mysql:3306/${MYSQL_DATABASE:-hackathon_db}
+      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_APP_CREDENTIAL}@mysql:3306/${MYSQL_DATABASE}
     depends_on:
       mysql:
         condition: service_healthy
@@ -59,7 +59,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: mysql://${MYSQL_USER:-hackuser}:${MYSQL_PASSWORD:-hackpass}@mysql:3306/${MYSQL_DATABASE:-hackathon_db}
+      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_APP_CREDENTIAL}@mysql:3306/${MYSQL_DATABASE}
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: /app/var/uploads
     ports:
@@ -95,7 +95,7 @@ services:
     environment:
       NODE_ENV: production
       EXECUTION_WORKER_ONLY: "true"
-      DATABASE_URL: mysql://${MYSQL_USER:-hackuser}:${MYSQL_PASSWORD:-hackpass}@mysql:3306/${MYSQL_DATABASE:-hackathon_db}
+      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_APP_CREDENTIAL}@mysql:3306/${MYSQL_DATABASE}
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: /app/var/uploads
     depends_on:

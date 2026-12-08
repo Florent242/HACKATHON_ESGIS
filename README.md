@@ -609,6 +609,10 @@ cp .env.example .env       # renseigner les secrets et les URLs publiques
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
+Le compose exige `MYSQL_ROOT_CREDENTIAL`, `MYSQL_DATABASE`, `MYSQL_USER` et
+`MYSQL_APP_CREDENTIAL` dans `.env` (aucun identifiant par défaut n'est codé en
+dur).
+
 | Service | Rôle | Dépend de |
 |---|---|---|
 | `mysql` | base de données | — |
