@@ -368,6 +368,7 @@ function UsersTab() {
 function HackathonsTab() {
   const [search, setSearch] = useState('');
   const [applied, setApplied] = useState('');
+  const [statsId, setStatsId] = useState<number | null>(null);
   const mutation = useMutation();
 
   const params = new URLSearchParams({ limit: '50' });
@@ -462,6 +463,15 @@ function HackathonsTab() {
               </div>
 
               <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatsId(statsId === hackathon.id ? null : hackathon.id)
+                  }
+                  className={buttonGhost}
+                >
+                  {statsId === hackathon.id ? 'Masquer stats' : 'Statistiques'}
+                </button>
                 <Badge tone={statusTone(hackathon.status)}>
                   {statusLabel(hackathon.status)}
                 </Badge>
@@ -480,6 +490,9 @@ function HackathonsTab() {
                 </select>
               </div>
             </div>
+            {statsId === hackathon.id ? (
+              <HackathonStatsPanel id={hackathon.id} />
+            ) : null}
           </div>
         ))}
       </div>
@@ -490,6 +503,7 @@ function HackathonsTab() {
 function ChallengesTab() {
   const [search, setSearch] = useState('');
   const [applied, setApplied] = useState('');
+  const [statsId, setStatsId] = useState<number | null>(null);
 
   const params = new URLSearchParams({ limit: '50' });
   if (applied) params.set('search', applied);
@@ -540,6 +554,7 @@ function ChallengesTab() {
               <th className="px-4 py-3">Difficulté</th>
               <th className="px-4 py-3">Points</th>
               <th className="px-4 py-3">Activité</th>
+              <th className="px-4 py-3">Stats</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
@@ -571,11 +586,26 @@ function ChallengesTab() {
                   {challenge._count?.submissions ?? 0} soumissions ·{' '}
                   {challenge._count?.solves ?? 0} résolutions
                 </td>
+                <td className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStatsId(
+                        statsId === challenge.id ? null : challenge.id,
+                      )
+                    }
+                    className={buttonGhost}
+                  >
+                    {statsId === challenge.id ? 'Masquer' : 'Voir'}
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {statsId !== null ? <ChallengeStatsPanel id={statsId} /> : null}
     </div>
   );
 }
@@ -955,6 +985,131 @@ function LogsTab() {
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+interface HackathonStatsData {
+  hackathon: { id: number; name: string };
+  teams: number;
+  participants: number;
+  challenges: number;
+  projects: number;
+  submissions: number;
+  solves: number;
+  challengesByDifficulty: { difficulty: string; count: number }[];
+  averageProjectScore: number;
+}
+
+function HackathonStatsPanel({ id }: { id: number }) {
+  const stats = useApi<{ success: boolean } & HackathonStatsData>(
+    `/api/admin/hackathons/${id}/stats`,
+  );
+
+  if (stats.loading) {
+    return (
+      <div className="mt-4 border-t border-slate-800 pt-4">
+        <LoadingState label="Chargement des statistiques…" />
+      </div>
+    );
+  }
+
+  if (stats.error || !stats.data) {
+    return (
+      <div className="mt-4 border-t border-slate-800 pt-4">
+        <ErrorState message={stats.error ?? 'Statistiques indisponibles'} />
+      </div>
+    );
+  }
+
+  const data = stats.data;
+
+  return (
+    <div className="mt-4 border-t border-slate-800 pt-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Équipes" value={data.teams} />
+        <StatCard label="Participants" value={data.participants} />
+        <StatCard label="Challenges" value={data.challenges} />
+        <StatCard label="Projets" value={data.projects} />
+        <StatCard label="Soumissions" value={data.submissions} />
+        <StatCard label="Résolutions" value={data.solves} />
+        <StatCard
+          label="Score projet moyen"
+          value={Math.round(data.averageProjectScore * 100) / 100}
+        />
+      </div>
+
+      {data.challengesByDifficulty.length > 0 ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {data.challengesByDifficulty.map((row) => (
+            <Badge key={row.difficulty}>
+              {statusLabel(row.difficulty)} : {row.count}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+interface ChallengeStatsData {
+  challenge: { id: number; title: string };
+  solves: number;
+  validatedFlags: number;
+  projects: number;
+  submissionsByStatus: { status: string; count: number }[];
+}
+
+function ChallengeStatsPanel({ id }: { id: number }) {
+  const stats = useApi<{ success: boolean } & ChallengeStatsData>(
+    `/api/admin/challenges/${id}/stats`,
+  );
+
+  if (stats.loading) {
+    return (
+      <div className="mt-4">
+        <LoadingState label="Chargement des statistiques…" />
+      </div>
+    );
+  }
+
+  if (stats.error || !stats.data) {
+    return (
+      <div className="mt-4">
+        <ErrorState message={stats.error ?? 'Statistiques indisponibles'} />
+      </div>
+    );
+  }
+
+  const data = stats.data;
+
+  return (
+    <div className={`${cardClass} mt-4`}>
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+        {data.challenge.title}
+      </h3>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Résolutions" value={data.solves} />
+        <StatCard label="Flags validés" value={data.validatedFlags} />
+        <StatCard label="Projets" value={data.projects} />
+        <StatCard
+          label="Soumissions"
+          value={data.submissionsByStatus.reduce(
+            (total, row) => total + row.count,
+            0,
+          )}
+        />
+      </div>
+
+      {data.submissionsByStatus.length > 0 ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {data.submissionsByStatus.map((row) => (
+            <Badge key={row.status}>
+              {statusLabel(row.status)} : {row.count}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

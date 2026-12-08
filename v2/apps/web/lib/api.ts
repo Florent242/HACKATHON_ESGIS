@@ -40,7 +40,9 @@ export async function apiFetch<T>(
     );
   }
 
-  return body as T;
+  // Les réponses vides (204 No Content) n'ont pas de JSON : on renvoie `true`
+  // pour que les appelants puissent distinguer un succès d'un échec (`null`).
+  return (body ?? true) as T;
 }
 
 /** Envoi multipart (avatar, livrable) : pas de Content-Type manuel. */

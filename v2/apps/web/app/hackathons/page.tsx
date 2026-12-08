@@ -30,6 +30,9 @@ export default function HackathonsPage() {
   const { data, error, loading } = useApi<Paginated<Hackathon>>(
     `/api/hackathons?${params.toString()}`,
   );
+  const me = useApi<{ user: { role: string } }>('/api/auth/me');
+  const canManage =
+    me.data?.user.role === 'admin' || me.data?.user.role === 'organizer';
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -45,9 +48,16 @@ export default function HackathonsPage() {
         title="Hackathons"
         description="Tous les hackathons ouverts : équipes, challenges, phases et classements."
         actions={
-          <Link href="/teams" className={buttonGhost}>
-            Voir les équipes
-          </Link>
+          <>
+            {canManage ? (
+              <Link href="/hackathons/new" className={buttonPrimary}>
+                Nouveau hackathon
+              </Link>
+            ) : null}
+            <Link href="/teams" className={buttonGhost}>
+              Voir les équipes
+            </Link>
+          </>
         }
       />
 

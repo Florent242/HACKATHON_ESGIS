@@ -2,13 +2,16 @@
 
 ## Principe
 
-Migration progressive de type **Strangler Fig** :
+Migration progressive de type **Strangler Fig**, désormais terminée :
 
-- le PHP reste en production pendant la migration ;
-- la nouvelle API est exposée sur `/api/v2` (ou un sous-domaine) ;
-- le frontend Next.js consomme l'API NestJS ;
-- chaque domaine migré est basculé page par page ;
-- le PHP est supprimé seulement quand tous les parcours critiques sont couverts.
+- ~~le PHP reste en production pendant la migration~~ ;
+- l'API NestJS expose `/api` et le frontend Next.js la consomme ;
+- chaque domaine a été basculé page par page ;
+- le legacy PHP a été supprimé une fois les parcours critiques couverts
+  (branche `chore/remove-php-legacy`, tag `php-baseline` pour rollback).
+
+> État au 8 décembre 2026 : legacy supprimé, application unique dans `v2/`.
+> Seule la vérification email / OTP reste à concevoir (voir Phase 2).
 
 ## Phase 0 — Stabiliser la source de vérité
 
@@ -17,16 +20,19 @@ Migration progressive de type **Strangler Fig** :
 3. Y intégrer :
    - les 8 commits Dependabot de `main` ;
    - les 12 commits propres à `admin` après revue.
-4. Tagger l'existant : `php-baseline`.
+4. [x] Tagger l'existant : `php-baseline`.
 5. Rotationner immédiatement :
-   - le mot de passe MySQL commité dans `backend/models/Database.php` ;
+   - le mot de passe MySQL qui était commité dans l'ancien backend PHP ;
    - le `JWT_SECRET` ;
    - les éventuels secrets présents dans l'historique Git.
 6. Geler les nouvelles fonctionnalités PHP.
+7. [x] Supprimer le legacy PHP (branche `chore/remove-php-legacy`) et conserver
+   le dump SQL dans `apps/api/test/fixtures/hackathon_db.sql`.
 
 ## Phase 1 — Contrat et données
 
-1. [x] Dump de la base de production (`backend/database/hackathon_db.sql`).
+1. [x] Dump de la base de production
+   (`apps/api/test/fixtures/hackathon_db.sql`).
 2. [x] Comparer le dump avec `apps/api/prisma/schema.prisma`.
 3. [x] Script de migration TypeScript idempotent
    (`apps/api/scripts/migrate-php.ts`, `--dry-run`, `--reset --yes`).

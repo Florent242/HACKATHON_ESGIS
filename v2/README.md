@@ -1,7 +1,8 @@
 # EsgisHub v2 — NestJS + Prisma + Next.js
 
-Nouvelle base technique de la plateforme EsgisHub. Le code PHP existant reste
-intact à la racine du dépôt et sert de référence pendant la migration.
+Nouvelle base technique de la plateforme EsgisHub. Le legacy PHP a été retiré
+du dépôt : cette application est désormais l'unique code actif. L'ancien état
+reste accessible via le tag Git `php-baseline` pour référence ou rollback.
 
 ## Stack
 
@@ -138,7 +139,7 @@ avec Supertest : auth et sessions, hackathons, équipes et invitations,
 challenges et flags, projets et évaluations, uploads locaux, exécution
 asynchrone BullMQ, administration et erreurs HTTP. Les conteneurs sont
 supprimés à la fin. Une suite dédiée démarre un MySQL source chargé depuis
-`backend/database/hackathon_db.sql` et des fixtures PHP, puis vérifie le
+`v2/apps/api/test/fixtures/hackathon_db.sql` et des fixtures PHP, puis vérifie le
 dry-run, l'import réel et l'idempotence. Prérequis : Docker et les images
 `mysql:8.4` / `redis:7-alpine` (ou un accès réseau pour les tirer).
 
@@ -416,10 +417,14 @@ PISTON_URL=http://localhost:2000 npm run dev:api
 |---|---|
 | `/` | accueil public |
 | `/hackathons`, `/hackathons/:id` | liste et détail (équipes, phases, classement, ressources, chat) |
+| `/hackathons/new`, `/hackathons/:id/edit` | création et édition d’un hackathon (admin/organisateur) |
 | `/challenges`, `/challenges/:id` | liste et détail (flags, soumissions, exécution de code) |
+| `/challenges/new`, `/challenges/:id/edit` | création/édition de challenge et gestion des flags (admin/organisateur) |
 | `/teams`, `/teams/:id` | équipes, invitations, membres et transfert de leader |
 | `/projects`, `/projects/:id` | projets, livrables et évaluations |
 | `/leaderboard`, `/dashboard`, `/profile` | classement, tableau de bord et profil |
+| `/notifications` | notifications du participant (lecture, suppression) |
+| `/login`, `/forgot-password`, `/reset-password` | connexion et récupération de mot de passe |
 | `/admin` | utilisateurs, hackathons, challenges, équipes, soumissions, ressources, journal |
 | `/resources`, `/faq`, `/sponsors`, `/contact` | pages publiques d’information |
 
@@ -479,8 +484,8 @@ chargement, les mutations, les alertes et la protection des routes.
 
 ## Prisma
 
-Le schéma est basé sur `backend/database/hackathon_db.sql` de la branche
-`production`, nettoyé :
+Le schéma est basé sur le dump SQL historique
+(`v2/apps/api/test/fixtures/hackathon_db.sql`), nettoyé :
 
 - relations explicites et clés étrangères typées ;
 - `challenge_submissions.submission_value` ajouté (présent dans le code PHP

@@ -173,6 +173,20 @@ export class ChallengesController {
     };
   }
 
+  @Delete(':id/flags/:flagId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.admin, UserRole.organizer)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Supprimer un flag (créateur/admin)' })
+  async removeFlag(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('flagId', ParseIntPipe) flagId: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.challengesService.removeFlag(id, flagId, user);
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.admin, UserRole.organizer)

@@ -1,22 +1,18 @@
-# Ignorer les fichiers de configuration sensibles
+# Configuration et secrets
 .env
-config/*.php
+.env.*
+!.env.example
 
-# database/*.sql
+# Dépendances
+node_modules/
 
-# Ignorer les fichiers temporaires
+# Fichiers temporaires et builds
 *.log
 *.cache
-node_modules/
-vendor/
-
-# Ignorer les fichiers de configuration locaux
-.env
-.env.local
-
-# Ignorer les fichiers de build
 build/
+dist/
+.next/
 
-# Ignorer les fichiers de dépendances de système d'exploitation
+# Système d'exploitation
 .DS_Store
 Thumbs.db
