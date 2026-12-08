@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import type { AuthUser } from '@esgishub/contracts';
-import { apiFetch, apiUpload } from '@/lib/api';
+import { apiFetch, apiUpload, apiUrl } from '@/lib/api';
 import { useApi, useMutation } from '@/lib/hooks';
 import {
   formatBytes,
@@ -223,7 +223,7 @@ export function ProjectDetailView({ id }: { id: number }) {
                   >
                     <div>
                       <a
-                        href={attachment.url}
+                        href={apiUrl(attachment.url)}
                         target="_blank"
                         rel="noreferrer"
                         className="text-sm font-medium text-cyan-300 hover:text-cyan-200"

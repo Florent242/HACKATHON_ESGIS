@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { apiUrl } from '@/lib/api';
 import { initials } from '@/lib/format';
 
 export const cardClass =
@@ -78,7 +79,7 @@ export function Avatar({
   return user.profilePicture ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={user.profilePicture}
+      src={apiUrl(user.profilePicture)}
       alt={user.fullname}
       width={size}
       height={size}

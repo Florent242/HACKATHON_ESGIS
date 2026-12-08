@@ -8,6 +8,29 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Origine de l'API.
+ *
+ * - vide (défaut) : appels relatifs `/api/*`, proxifiés par Next via
+ *   `API_URL` (rewrites). Le navigateur reste sur une seule origine.
+ * - renseignée (`https://api.example.com`) : appels directs à l'API, avec
+ *   CORS et cookies `SameSite=None; Secure` côté backend.
+ *
+ * La valeur est figée au build : c'est une variable `NEXT_PUBLIC_*`.
+ */
+export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(
+  /\/+$/,
+  '',
+);
+
+/** Résout une URL de l'API (route ou fichier `/uploads/...`). */
+export function apiUrl(path: string): string {
+  if (/^(?:https?:)?\/\//i.test(path) || path.startsWith('data:')) {
+    return path;
+  }
+  return `${API_ORIGIN}${path}`;
+}
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
@@ -15,7 +38,7 @@ export async function apiFetch<T>(
   const isFormData =
     typeof FormData !== 'undefined' && init.body instanceof FormData;
 
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     credentials: 'include',
     headers: {

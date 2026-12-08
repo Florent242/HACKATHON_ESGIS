@@ -4,6 +4,8 @@ import type { NextConfig } from 'next';
 const apiUrl = process.env.API_URL ?? 'http://localhost:4000';
 
 const nextConfig: NextConfig = {
+  // Image Docker autonome : `.next/standalone` contient le serveur Node.
+  output: 'standalone',
   // Turbopack résout le workspace npm à la racine du dépôt.
   turbopack: {
     root: join(__dirname, '..'),

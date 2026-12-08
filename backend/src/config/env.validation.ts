@@ -19,6 +19,10 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // `lax` convient quand le frontend proxifie l'API sur la même origine.
+  // `none` (obligatoirement avec COOKIE_SECURE=true) est requis quand le
+  // navigateur appelle directement l'API sur un autre domaine.
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
   APP_URL: z.string().default('http://localhost:3000'),
@@ -57,6 +61,15 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   S3_PUBLIC_URL: z.string().optional(),
   S3_PREFIX: z.string().default('uploads'),
+}).superRefine((env, ctx) => {
+  if (env.COOKIE_SAMESITE === 'none' && !env.COOKIE_SECURE) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['COOKIE_SECURE'],
+      message:
+        'COOKIE_SECURE doit être true quand COOKIE_SAMESITE=none (les navigateurs rejettent SameSite=None sur HTTP)',
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

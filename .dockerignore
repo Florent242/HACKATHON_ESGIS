@@ -1,0 +1,19 @@
+# Contexte de build commun aux deux images.
+.git
+.gitignore
+.vscode
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+backend/var
+.env
+.env.*
+!.env.example
+docs
+scripts
+README.md
+frontend/e2e
