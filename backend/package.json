@@ -58,6 +58,7 @@
     "@nestjs/schematics": "^11.1.0",
     "@nestjs/testing": "^11.2.12",
     "@testcontainers/mysql": "^12.2.2",
+    "@testcontainers/postgresql": "^12.2.2",
     "@testcontainers/redis": "^12.2.2",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",

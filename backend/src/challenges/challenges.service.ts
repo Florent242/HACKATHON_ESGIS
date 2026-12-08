@@ -114,10 +114,10 @@ export class ChallengesService {
       where.difficulty = query.difficulty;
     }
     if (query.type) {
-      where.type = { contains: query.type };
+      where.type = { contains: query.type, mode: 'insensitive' };
     }
     if (query.search) {
-      where.title = { contains: query.search };
+      where.title = { contains: query.search, mode: 'insensitive' };
     }
 
     const skip = (query.page - 1) * query.limit;

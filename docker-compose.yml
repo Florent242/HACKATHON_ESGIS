@@ -1,19 +1,18 @@
 services:
-  mysql:
-    image: mysql:8.4
-    container_name: esgishub-mysql
+  postgres:
+    image: postgres:16-alpine
+    container_name: esgishub-postgres
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_CREDENTIAL:?Definir MYSQL_ROOT_CREDENTIAL dans .env}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:?Definir MYSQL_DATABASE dans .env}
-      MYSQL_USER: ${MYSQL_USER:?Definir MYSQL_USER dans .env}
-      MYSQL_PASSWORD: ${MYSQL_APP_CREDENTIAL:?Definir MYSQL_APP_CREDENTIAL dans .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Definir POSTGRES_USER dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Definir POSTGRES_DB dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_APP_CREDENTIAL:?Definir POSTGRES_APP_CREDENTIAL dans .env}
     ports:
-      - "3307:3306"
+      - "5433:5432"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_CREDENTIAL}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -55,6 +54,6 @@ services:
 # Ne pas exposer l'exécution de code directement depuis l'API.
 
 volumes:
-  mysql_data:
+  postgres_data:
   redis_data:
   minio_data:

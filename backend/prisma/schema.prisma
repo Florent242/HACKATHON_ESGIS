@@ -1,4 +1,4 @@
-// Schéma Prisma de la plateforme EsgisHub.
+// Schéma Prisma de la plateforme EsgisHub (PostgreSQL).
 // Basé sur backend/database/hackathon_db.sql (branche production), nettoyé :
 // - noms de relations explicites
 // - clés étrangères typées
@@ -15,7 +15,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -293,7 +293,7 @@ model ChallengeSubmission {
   id              Int              @id @default(autoincrement())
   userId          Int              @map("user_id")
   challengeId     Int              @map("challenge_id")
-  submissionValue String?          @map("submission_value") @db.LongText
+  submissionValue String?          @map("submission_value") @db.Text
   status          SubmissionStatus @default(pending)
   points          Int              @default(0)
   createdAt       DateTime         @default(now()) @map("created_at")

@@ -64,14 +64,17 @@ export class AuthService {
   async register(dto: RegisterDto, meta: RequestMeta): Promise<AuthResult> {
     const existing = await this.prisma.user.findFirst({
       where: {
-        OR: [{ email: dto.email }, { username: dto.username }],
+        OR: [
+          { email: { equals: dto.email, mode: 'insensitive' } },
+          { username: { equals: dto.username, mode: 'insensitive' } },
+        ],
       },
       select: { id: true, email: true, username: true },
     });
 
     if (existing) {
       throw new ConflictException(
-        existing.email === dto.email
+        existing.email.toLowerCase() === dto.email.toLowerCase()
           ? 'Un compte existe déjà avec cet email'
           : "Ce nom d'utilisateur est déjà pris",
       );
@@ -104,7 +107,10 @@ export class AuthService {
   async login(dto: LoginDto, meta: RequestMeta): Promise<AuthResult> {
     const user = await this.prisma.user.findFirst({
       where: {
-        OR: [{ email: dto.identifier }, { username: dto.identifier }],
+        OR: [
+          { email: { equals: dto.identifier, mode: 'insensitive' } },
+          { username: { equals: dto.identifier, mode: 'insensitive' } },
+        ],
       },
     });
 
@@ -198,8 +204,8 @@ export class AuthService {
   }
 
   async isEmailAvailable(email: string): Promise<boolean> {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    const user = await this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
       select: { id: true },
     });
     return !user;
@@ -207,7 +213,7 @@ export class AuthService {
 
   async isUsernameAvailable(username: string): Promise<boolean> {
     const user = await this.prisma.user.findFirst({
-      where: { username },
+      where: { username: { equals: username, mode: 'insensitive' } },
       select: { id: true },
     });
     return !user;
@@ -219,8 +225,8 @@ export class AuthService {
    * révéler l'existence d'un email.
    */
   async forgotPassword(email: string, meta: RequestMeta): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    const user = await this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
       select: { id: true, email: true, fullname: true, status: true },
     });
 

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import { createServer, Socket } from 'node:net';
 import { join } from 'node:path';
-import { MySqlContainer } from '@testcontainers/mysql';
+import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer } from '@testcontainers/redis';
 import {
   E2E_CONFIG_FILE,
@@ -64,11 +64,10 @@ function migrate(databaseUrl: string): void {
 }
 
 export default async function globalSetup(): Promise<void> {
-  const mysql = await new MySqlContainer('mysql:8.4')
+  const postgres = await new PostgreSqlContainer('postgres:16-alpine')
     .withDatabase('esgishub_test')
     .withUsername('test')
-    .withUserPassword('test')
-    .withRootPassword('root')
+    .withPassword('test')
     .withStartupTimeout(180_000)
     .start();
 
@@ -76,7 +75,7 @@ export default async function globalSetup(): Promise<void> {
     .withStartupTimeout(120_000)
     .start();
 
-  const databaseUrl = `${mysql.getConnectionUri()}?connection_limit=5`;
+  const databaseUrl = `${postgres.getConnectionUri()}?schema=public&connection_limit=5`;
   migrate(databaseUrl);
 
   rmSync(E2E_UPLOAD_DIR, { recursive: true, force: true });
@@ -95,11 +94,11 @@ export default async function globalSetup(): Promise<void> {
     pistonUrl: `http://127.0.0.1:${pistonPort}`,
     pistonPid: piston.pid ?? 0,
     uploadDir: E2E_UPLOAD_DIR,
-    containerIds: [mysql.getId(), redis.getId()],
+    containerIds: [postgres.getId(), redis.getId()],
   };
 
   writeFileSync(E2E_CONFIG_FILE, JSON.stringify(config, null, 2));
   console.log(
-    `[e2e] MySQL ${mysql.getHost()}:${mysql.getPort()} · Redis ${redis.getHost()}:${redis.getPort()} · Piston mock ${config.pistonUrl}`,
+    `[e2e] PostgreSQL ${postgres.getHost()}:${postgres.getPort()} · Redis ${redis.getHost()}:${redis.getPort()} · Piston mock ${config.pistonUrl}`,
   );
 }
