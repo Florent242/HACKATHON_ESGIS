@@ -83,24 +83,25 @@ enum PhaseType {
 }
 
 model User {
-  id             Int        @id @default(autoincrement())
-  username       String     @db.VarChar(100)
-  fullname       String     @db.VarChar(100)
-  school         String?    @db.VarChar(35)
-  email          String     @unique @db.VarChar(255)
-  password       String     @db.VarChar(255)
-  specialComp    String?    @map("special_comp") @db.VarChar(85)
-  ideaProject    String?    @map("idea_project") @db.Text
-  studyLevel     String?    @map("study_level") @db.VarChar(50)
-  number         String?    @db.VarChar(20)
-  role           UserRole   @default(participant)
-  profilePicture String?    @map("profile_picture") @db.VarChar(255)
-  bio            String?    @db.Text
-  githubUrl      String?    @map("github_url") @db.VarChar(255)
-  linkedinUrl    String?    @map("linkedin_url") @db.VarChar(255)
-  createdAt      DateTime   @default(now()) @map("created_at")
-  updatedAt      DateTime   @updatedAt @map("updated_at")
-  status         UserStatus @default(active)
+  id              Int        @id @default(autoincrement())
+  username        String     @db.VarChar(100)
+  fullname        String     @db.VarChar(100)
+  school          String?    @db.VarChar(35)
+  email           String     @unique @db.VarChar(255)
+  password        String     @db.VarChar(255)
+  specialComp     String?    @map("special_comp") @db.VarChar(85)
+  ideaProject     String?    @map("idea_project") @db.Text
+  studyLevel      String?    @map("study_level") @db.VarChar(50)
+  number          String?    @db.VarChar(20)
+  role            UserRole   @default(participant)
+  profilePicture  String?    @map("profile_picture") @db.VarChar(255)
+  bio             String?    @db.Text
+  githubUrl       String?    @map("github_url") @db.VarChar(255)
+  linkedinUrl     String?    @map("linkedin_url") @db.VarChar(255)
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+  status          UserStatus @default(active)
+  emailVerifiedAt DateTime?  @map("email_verified_at")
 
   tokens                  UserToken[]
   notifications           Notification[]

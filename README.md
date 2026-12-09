@@ -230,13 +230,26 @@ par l'API). Prérequis : `curl`, `jq` et les comptes admin/juge du seed.
 
 ## Authentification
 
-1. `POST /api/auth/register` crée le compte et pose deux cookies :
+1. `POST /api/auth/register` crée le compte **non vérifié** et envoie un lien
+   de vérification valable 24 heures. Aucun cookie de session n'est posé.
+2. L'utilisateur ouvre `APP_URL/verify-email?token=…` : l'appel
+   `POST /api/auth/verify-email` marque l'email comme vérifié (lien à usage
+   unique). `POST /api/auth/resend-verification` renvoie un lien si le compte
+   existe et n'est pas encore vérifié.
+3. `POST /api/auth/login` vérifie l'email **ou** le username. Un compte dont
+   l'email n'est pas vérifié reçoit un `403` jusqu'à la validation du lien.
+   Une fois connecté, le serveur pose deux cookies :
    - `access_token` (15 min par défaut, path `/`)
    - `refresh_token` (30 jours par défaut, path `/api/auth`)
-2. `POST /api/auth/login` vérifie l'email **ou** le username.
-3. `GET /api/auth/me` lit le cookie `access_token` (ou un Bearer token).
-4. `POST /api/auth/refresh` fait tourner le refresh token et en émet un nouveau.
-5. `POST /api/auth/logout` révoque le refresh token et supprime les cookies.
+4. `GET /api/auth/me` lit le cookie `access_token` (ou un Bearer token).
+5. `POST /api/auth/refresh` fait tourner le refresh token et en émet un nouveau.
+6. `POST /api/auth/logout` révoque le refresh token et supprime les cookies.
+
+Sans `SMTP_URL`, les emails (vérification et réinitialisation) sont écrits dans
+les logs du backend en mode développement. En production, configurer
+`SMTP_URL` et `APP_URL` (URL publique du frontend) pour que les liens soient
+cliquables. Les comptes créés avant l'introduction de la vérification ont été
+marqués vérifiés par la migration.
 
 Les mots de passe PHP (`$2y$`, bcrypt) sont vérifiés nativement par `bcryptjs`,
 puis réécrits en `$2b$` au premier login réussi. Aucun utilisateur existant n'est
@@ -249,8 +262,10 @@ perdu lors de la migration.
 | Méthode | Route | Accès |
 |---|---|---|
 | GET | `/api/health` | public |
-| POST | `/api/auth/register` | public |
-| POST | `/api/auth/login` | public |
+| POST | `/api/auth/register` | public (envoie le lien de vérification) |
+| POST | `/api/auth/verify-email` | public (token à usage unique) |
+| POST | `/api/auth/resend-verification` | public (email si le compte existe) |
+| POST | `/api/auth/login` | public (refusé tant que l'email n'est pas vérifié) |
 | POST | `/api/auth/refresh` | cookie refresh |
 | POST | `/api/auth/logout` | cookie refresh |
 | GET | `/api/auth/me` | authentifié |
@@ -477,6 +492,7 @@ PISTON_URL=http://localhost:2000 npm run dev:api
 | `/leaderboard`, `/dashboard`, `/profile` | classement, tableau de bord et profil |
 | `/notifications` | notifications du participant (lecture, suppression) |
 | `/login`, `/register` | connexion et inscription |
+| `/verify-email` | vérification de l'adresse email (lien ou renvoi) |
 | `/forgot-password`, `/reset-password` | récupération de mot de passe |
 | `/admin` | utilisateurs, hackathons, challenges, équipes, soumissions, ressources, journal |
 | `/resources`, `/faq`, `/sponsors`, `/contact` | pages publiques d'information |
@@ -690,8 +706,8 @@ préfixées côté frontend par l'origine de l'API.
 | Worker | `DATABASE_URL`, `REDIS_URL`, `EXECUTION_WORKER_ONLY=true` |
 | Frontend (build) | `API_URL`, `NEXT_PUBLIC_API_URL` (optionnel) |
 
-`APP_URL` reste l'URL publique du frontend : elle sert uniquement à construire
-les liens de réinitialisation de mot de passe.
+`APP_URL` reste l'URL publique du frontend : elle sert à construire les liens
+de vérification email et de réinitialisation de mot de passe.
 
 ### Vérifier le déploiement
 
@@ -713,6 +729,9 @@ curl -I http://localhost:3000/
 - Ne jamais committer `.env`.
 - Les secrets de l'ancienne base PHP (mot de passe MySQL et `JWT_SECRET`)
   doivent être rotationnés. Le tag `php-baseline` conserve l'ancien historique.
+- Les nouveaux comptes doivent vérifier leur email (lien à usage unique,
+  24 h) avant de pouvoir se connecter. En production, configurer `SMTP_URL` et
+  `APP_URL` pour que les liens soient délivrés et cliquables.
 - En production : `COOKIE_SECURE=true`, HTTPS obligatoire, `CORS_ORIGIN` limité
   au domaine du frontend. Si l'API est sur un autre domaine que le frontend,
   ajouter `COOKIE_SAMESITE=none` (refusé sans HTTPS).
@@ -734,7 +753,8 @@ curl -I http://localhost:3000/
 5. [x] Stockage objet (S3/MinIO) pour les uploads en production.
 6. [x] Purge planifiée des `code_executions` anciennes (cron BullMQ).
 7. [x] Suppression du legacy PHP (tag `php-baseline` pour le rollback).
-8. [ ] Vérification email / OTP.
+8. [x] Vérification email (lien à usage unique, renvoi, connexion bloquée
+   avant validation).
 
 Voir [`docs/migration-plan.md`](./docs/migration-plan.md) pour l'historique de
 la migration.

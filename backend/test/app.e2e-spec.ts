@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
-import { UserRole, UserStatus } from '@prisma/client';
+import { TokenType, UserRole, UserStatus } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { ExecutionService } from '../src/execution/execution.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -63,21 +64,31 @@ describe('EsgisHub API (e2e)', () => {
     expect(response.status).toBe(201);
     expect(response.body.success).toBe(true);
     expect(response.body.user.email).toBe(email);
+    expect(response.body.requiresEmailVerification).toBe(true);
+
+    // Le compte de test est marqué vérifié, puis connecté explicitement :
+    // l'inscription ne pose plus de cookies tant que l'email n'est pas validé.
+    await prisma.user.update({
+      where: { id: response.body.user.id },
+      data: {
+        emailVerifiedAt: new Date(),
+        ...(role !== UserRole.participant ? { role } : {}),
+      },
+    });
+
+    const login = await request(server)
+      .post('/api/auth/login')
+      .send({ identifier: email, password: PASSWORD });
+
+    expect(login.status).toBe(200);
 
     const created: RegisteredUser = {
       id: response.body.user.id,
       username,
       email,
       role,
-      cookies: getCookies(response),
+      cookies: getCookies(login),
     };
-
-    if (role !== UserRole.participant) {
-      await prisma.user.update({
-        where: { id: created.id },
-        data: { role },
-      });
-    }
 
     users[key] = created;
     return created;
@@ -94,6 +105,92 @@ describe('EsgisHub API (e2e)', () => {
   });
 
   describe('Authentification et sessions', () => {
+    it('bloque la connexion tant que l’email n’est pas vérifié', async () => {
+      const username = `unverified_${stamp}`;
+      const email = `${username}@example.com`;
+
+      const registered = await request(server)
+        .post('/api/auth/register')
+        .send({
+          username,
+          fullname: 'Compte non vérifié',
+          email,
+          password: PASSWORD,
+        });
+
+      expect(registered.status).toBe(201);
+      expect(registered.headers['set-cookie']).toBeUndefined();
+      expect(registered.body.requiresEmailVerification).toBe(true);
+      expect(registered.body.user.emailVerified).toBe(false);
+
+      const blocked = await request(server)
+        .post('/api/auth/login')
+        .send({ identifier: email, password: PASSWORD });
+
+      expect(blocked.status).toBe(403);
+
+      const user = await prisma.user.findFirstOrThrow({ where: { email } });
+      expect(user.emailVerifiedAt).toBeNull();
+
+      const activeTokens = () =>
+        prisma.userToken.count({
+          where: {
+            userId: user.id,
+            type: TokenType.email_verification,
+            revoked: false,
+          },
+        });
+
+      expect(await activeTokens()).toBe(1);
+
+      const resent = await request(server)
+        .post('/api/auth/resend-verification')
+        .send({ email });
+
+      expect(resent.status).toBe(200);
+      expect(resent.body.success).toBe(true);
+      expect(await activeTokens()).toBe(1);
+
+      // Simule le clic sur le lien reçu par email.
+      await prisma.userToken.deleteMany({
+        where: { userId: user.id, type: TokenType.email_verification },
+      });
+      const token = randomBytes(32).toString('base64url');
+      await prisma.userToken.create({
+        data: {
+          userId: user.id,
+          token: createHash('sha256').update(token).digest('hex'),
+          type: TokenType.email_verification,
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
+      });
+
+      const verified = await request(server)
+        .post('/api/auth/verify-email')
+        .send({ token });
+
+      expect(verified.status).toBe(200);
+
+      const after = await prisma.user.findUniqueOrThrow({
+        where: { id: user.id },
+      });
+      expect(after.emailVerifiedAt).not.toBeNull();
+
+      // Un lien à usage unique ne peut pas être rejoué.
+      const replayed = await request(server)
+        .post('/api/auth/verify-email')
+        .send({ token });
+      expect(replayed.status).toBe(401);
+
+      const login = await request(server)
+        .post('/api/auth/login')
+        .send({ identifier: email, password: PASSWORD });
+
+      expect(login.status).toBe(200);
+      expect(login.body.user.emailVerified).toBe(true);
+      expect(getCookies(login).length).toBeGreaterThan(0);
+    });
+
     it('inscrit un utilisateur, ouvre une session et expose /auth/me', async () => {
       const organizer = await register('organizer', UserRole.organizer);
       expect(organizer.cookies.length).toBeGreaterThan(0);

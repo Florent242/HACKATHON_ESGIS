@@ -497,6 +497,8 @@ class PhpMigrator {
         createdAt: parseDateValue(row.created_at, now),
         updatedAt: parseDateValue(row.updated_at, now),
         status: pickEnum(row.status, USER_STATUSES, 'active'),
+        // Les comptes historiques sont considérés comme vérifiés.
+        emailVerifiedAt: parseDateValue(row.created_at, now),
       });
     }
 

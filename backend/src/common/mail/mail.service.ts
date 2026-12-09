@@ -45,6 +45,21 @@ export class MailService {
     });
   }
 
+  emailVerificationEmail(
+    to: string,
+    link: string,
+    fullname: string,
+  ): Promise<void> {
+    return this.send(
+      to,
+      'Vérifiez votre adresse email EsgisHub',
+      `Bonjour ${fullname},\n\n` +
+        `Pour activer votre compte EsgisHub, ouvrez ce lien :\n${link}\n\n` +
+        'Ce lien expire dans 24 heures. Si vous n’êtes pas à l’origine de cette inscription, ignorez cet email.',
+      `<p>Bonjour ${fullname},</p><p>Pour activer votre compte EsgisHub, cliquez sur ce lien :</p><p><a href="${link}">${link}</a></p><p>Ce lien expire dans 24 heures.</p>`,
+    );
+  }
+
   passwordResetEmail(to: string, link: string, fullname: string): Promise<void> {
     return this.send(
       to,

@@ -91,6 +91,22 @@ test.describe('Parcours public', () => {
     await expect(page.getByLabel('Message')).toBeVisible();
   });
 
+  test('affiche la vérification email', async ({ page }) => {
+    await page.goto('/verify-email');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Vérifiez votre adresse email',
+    );
+    await expect(
+      page.getByRole('button', { name: 'Renvoyer l’email de vérification' }),
+    ).toBeVisible();
+
+    await page.goto('/verify-email?sent=1&email=e2e%40example.com');
+    await expect(page.getByText('e2e@example.com')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Renvoyer l’email de vérification' }),
+    ).toBeVisible();
+  });
+
   test('affiche la récupération de mot de passe', async ({ page }) => {
     await page.goto('/forgot-password');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(

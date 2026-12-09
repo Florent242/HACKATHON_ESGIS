@@ -16,6 +16,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthResult, AuthService } from './auth.service';
@@ -24,7 +25,9 @@ import { CheckUsernameDto } from './dto/check-username.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 const REFRESH_COOKIE = 'refresh_token';
@@ -40,20 +43,51 @@ export class AuthController {
 
   @Post('register')
   @ApiOperation({ summary: 'Créer un compte participant' })
-  @ApiResponse({ status: 201, description: 'Compte créé' })
+  @ApiResponse({
+    status: 201,
+    description: 'Compte créé, email de vérification envoyé',
+  })
   @ApiResponse({ status: 409, description: 'Email ou username déjà utilisé' })
-  async register(
-    @Body() dto: RegisterDto,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async register(@Body() dto: RegisterDto, @Req() req: Request) {
     const result = await this.authService.register(dto, this.metaFrom(req));
-    this.setAuthCookies(res, result);
 
     return {
       success: true,
       user: result.user,
-      accessToken: result.accessToken,
+      requiresEmailVerification: result.requiresEmailVerification,
+      message:
+        'Compte créé. Vérifiez votre adresse email pour activer votre compte.',
+    };
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Vérifier une adresse email avec un token' })
+  @ApiResponse({ status: 200, description: 'Adresse email vérifiée' })
+  @ApiResponse({ status: 401, description: 'Lien invalide ou expiré' })
+  async verifyEmail(@Body() dto: VerifyEmailDto, @Req() req: Request) {
+    await this.authService.verifyEmail(dto.token, this.metaFrom(req));
+
+    return {
+      success: true,
+      message: 'Adresse email vérifiée. Vous pouvez maintenant vous connecter.',
+    };
+  }
+
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: "Renvoyer l'email de vérification" })
+  async resendVerification(
+    @Body() dto: ResendVerificationDto,
+    @Req() req: Request,
+  ) {
+    await this.authService.resendVerification(dto.email, this.metaFrom(req));
+
+    return {
+      success: true,
+      message:
+        'Si un compte non vérifié correspond à cet email, un nouveau lien vient d’être envoyé.',
     };
   }
 
