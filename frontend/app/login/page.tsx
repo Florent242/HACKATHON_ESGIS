@@ -4,18 +4,20 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { loginSchema, type AuthResponse } from '@esgishub/contracts';
-import { apiFetch } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setUnverified(false);
 
     const parsed = loginSchema.safeParse({ identifier, password });
     if (!parsed.success) {
@@ -32,6 +34,7 @@ export default function LoginPage() {
       router.push('/dashboard');
       router.refresh();
     } catch (caught) {
+      setUnverified(caught instanceof ApiError && caught.status === 403);
       setError(
         caught instanceof Error ? caught.message : 'Connexion impossible',
       );
@@ -95,9 +98,21 @@ export default function LoginPage() {
           </div>
 
           {error ? (
-            <p className="rounded-xl border border-red-900 bg-red-950/60 px-4 py-3 text-sm text-red-200">
-              {error}
-            </p>
+            <div className="space-y-2">
+              <p className="rounded-xl border border-red-900 bg-red-950/60 px-4 py-3 text-sm text-red-200">
+                {error}
+              </p>
+              {unverified ? (
+                <Link
+                  href={`/verify-email?email=${encodeURIComponent(
+                    identifier.includes('@') ? identifier : '',
+                  )}`}
+                  className="block text-sm font-medium text-cyan-400 hover:text-cyan-300"
+                >
+                  Renvoyer l’email de vérification
+                </Link>
+              ) : null}
+            </div>
           ) : null}
 
           <div className="flex justify-end">

@@ -65,8 +65,21 @@ export const loginSchema = z.object({
     .max(72, 'Le mot de passe ne peut pas dépasser 72 caractères'),
 });
 
+export const verifyEmailSchema = z.object({
+  token: z.string().min(10, 'Token invalide').max(255, 'Token invalide'),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z
+    .string()
+    .email('Adresse email invalide')
+    .max(255, "L'adresse email ne peut pas dépasser 255 caractères"),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
 
 export interface AuthUser {
   id: number;
@@ -80,6 +93,7 @@ export interface AuthUser {
   bio: string | null;
   githubUrl: string | null;
   linkedinUrl: string | null;
+  emailVerified: boolean;
   createdAt: string;
 }
 
@@ -87,4 +101,16 @@ export interface AuthResponse {
   success: boolean;
   user: AuthUser;
   accessToken?: string;
+}
+
+export interface RegisterResponse {
+  success: boolean;
+  user: AuthUser;
+  requiresEmailVerification: true;
+  message: string;
+}
+
+export interface MessageResponse {
+  success: boolean;
+  message: string;
 }

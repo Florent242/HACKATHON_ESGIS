@@ -28,6 +28,7 @@ async function main(): Promise<void> {
     update: {
       role: UserRole.admin,
       status: 'active',
+      emailVerifiedAt: new Date(),
     },
     create: {
       username: 'admin',
@@ -39,6 +40,7 @@ async function main(): Promise<void> {
       specialComp: 'Administration',
       studyLevel: 'N/A',
       number: '00000000',
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -83,7 +85,11 @@ async function main(): Promise<void> {
     const hash = await bcrypt.hash(demo.password, 12);
     await prisma.user.upsert({
       where: { email: demo.email },
-      update: { role: demo.role, status: 'active' },
+      update: {
+        role: demo.role,
+        status: 'active',
+        emailVerifiedAt: new Date(),
+      },
       create: {
         username: demo.username,
         fullname: demo.fullname,
@@ -95,6 +101,7 @@ async function main(): Promise<void> {
         school: 'school' in demo ? demo.school : null,
         studyLevel: 'studyLevel' in demo ? demo.studyLevel : null,
         number: '00000000',
+        emailVerifiedAt: new Date(),
       },
     });
   }

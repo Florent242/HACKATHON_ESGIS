@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
-import { registerSchema, type AuthResponse } from '@esgishub/contracts';
+import { registerSchema, type RegisterResponse } from '@esgishub/contracts';
 import { apiFetch } from '@/lib/api';
 import {
   Alert,
@@ -53,12 +53,13 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      await apiFetch<AuthResponse>('/api/auth/register', {
+      await apiFetch<RegisterResponse>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify(parsed.data),
       });
-      router.push('/dashboard');
-      router.refresh();
+      router.push(
+        `/verify-email?sent=1&email=${encodeURIComponent(parsed.data.email)}`,
+      );
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : 'Inscription impossible',

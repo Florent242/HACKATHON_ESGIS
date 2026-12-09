@@ -10,8 +10,8 @@ Migration progressive de type **Strangler Fig**, désormais terminée :
 - le legacy PHP a été supprimé une fois les parcours critiques couverts
   (branche `chore/remove-php-legacy`, tag `php-baseline` pour rollback).
 
-> État au 8 décembre 2026 : legacy supprimé, application unique à la racine du dépôt (backend/ + frontend/).
-> Seule la vérification email / OTP reste à concevoir (voir Phase 2).
+> État au 9 décembre 2026 : legacy supprimé, application unique à la racine du
+> dépôt (backend/ + frontend/), tous les chantiers de migration sont terminés.
 
 ## Phase 0 — Stabiliser la source de vérité
 
@@ -54,7 +54,8 @@ dry-run, l'import vers PostgreSQL et une seconde exécution sans doublon.
 - [x] profil utilisateur
 - [x] reset password + email (token opaque, usage unique, 1 h)
 - [x] disponibilité email / username + session `auth/check`
-- [ ] vérification email / OTP
+- [x] vérification email (lien à usage unique, renvoi, connexion bloquée
+  avant validation)
 - [x] liste admin + changement de rôle
 - [x] test de fumée e2e (`npm run test:smoke`, 66 vérifications)
 - [x] suite Jest/Supertest + Testcontainers (`npm run test:e2e`)

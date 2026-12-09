@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -34,6 +35,7 @@ export interface SafeUser {
   bio: string | null;
   githubUrl: string | null;
   linkedinUrl: string | null;
+  emailVerified: boolean;
   createdAt: Date;
 }
 
@@ -48,6 +50,14 @@ export interface AuthResult extends AuthTokens {
   user: SafeUser;
 }
 
+export interface RegisterResult {
+  user: SafeUser;
+  requiresEmailVerification: true;
+}
+
+/** Durée de validité du lien de vérification email. */
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -61,7 +71,7 @@ export class AuthService {
     private readonly activityLog: ActivityLogService,
   ) {}
 
-  async register(dto: RegisterDto, meta: RequestMeta): Promise<AuthResult> {
+  async register(dto: RegisterDto, meta: RequestMeta): Promise<RegisterResult> {
     const existing = await this.prisma.user.findFirst({
       where: {
         OR: [
@@ -101,7 +111,12 @@ export class AuthService {
       { userId: user.id, ...meta },
     );
 
-    return this.buildAuthResult(user, meta);
+    await this.sendEmailVerification(user, meta);
+
+    return {
+      user: this.toSafeUser(user),
+      requiresEmailVerification: true,
+    };
   }
 
   async login(dto: LoginDto, meta: RequestMeta): Promise<AuthResult> {
@@ -124,6 +139,12 @@ export class AuthService {
 
     if (user.status !== UserStatus.active) {
       throw new UnauthorizedException('Ce compte est désactivé');
+    }
+
+    if (!user.emailVerifiedAt) {
+      throw new ForbiddenException(
+        'Veuillez vérifier votre adresse email avant de vous connecter. Un lien de vérification a été envoyé à votre adresse.',
+      );
     }
 
     // Les hashes PHP ($2y$) sont compatibles bcrypt. On les réécrit en $2b$
@@ -327,6 +348,143 @@ export class AuthService {
     );
   }
 
+  /**
+   * Renvoie un lien de vérification si le compte existe, est actif et n'est
+   * pas encore vérifié. La réponse HTTP reste générique dans tous les cas.
+   */
+  async resendVerification(email: string, meta: RequestMeta): Promise<void> {
+    const user = await this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      select: {
+        id: true,
+        email: true,
+        fullname: true,
+        status: true,
+        emailVerifiedAt: true,
+      },
+    });
+
+    if (
+      !user ||
+      user.status !== UserStatus.active ||
+      user.emailVerifiedAt
+    ) {
+      this.logger.debug(
+        `Vérification demandée pour un compte inconnu ou déjà vérifié: ${email}`,
+      );
+      return;
+    }
+
+    await this.sendEmailVerification(user, meta);
+
+    await this.activityLog.logSecurity(
+      'email_verification_resent',
+      user.id,
+      meta,
+      { email: user.email },
+    );
+  }
+
+  async verifyEmail(token: string, meta: RequestMeta): Promise<void> {
+    const stored = await this.prisma.userToken.findUnique({
+      where: { token: this.hashToken(token) },
+      include: {
+        user: { select: { id: true, status: true, emailVerifiedAt: true } },
+      },
+    });
+
+    if (
+      !stored ||
+      stored.type !== TokenType.email_verification ||
+      stored.revoked ||
+      stored.used ||
+      stored.expiresAt.getTime() <= Date.now() ||
+      stored.user.status !== UserStatus.active
+    ) {
+      throw new UnauthorizedException(
+        'Lien de vérification invalide ou expiré',
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: stored.userId },
+        data: {
+          emailVerifiedAt: stored.user.emailVerifiedAt ?? new Date(),
+        },
+      }),
+      // Le lien est à usage unique et les autres liens actifs sont révoqués.
+      this.prisma.userToken.update({
+        where: { id: stored.id },
+        data: { used: true, revoked: true },
+      }),
+      this.prisma.userToken.updateMany({
+        where: {
+          userId: stored.userId,
+          type: TokenType.email_verification,
+          revoked: false,
+        },
+        data: { revoked: true },
+      }),
+    ]);
+
+    await this.activityLog.logSecurity(
+      'email_verified',
+      stored.userId,
+      meta,
+    );
+  }
+
+  private async sendEmailVerification(
+    user: {
+      id: number;
+      email: string;
+      fullname: string;
+    },
+    meta: RequestMeta,
+  ): Promise<void> {
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = this.hashToken(token);
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+
+    await this.prisma.$transaction([
+      // Un seul lien actif à la fois.
+      this.prisma.userToken.updateMany({
+        where: {
+          userId: user.id,
+          type: TokenType.email_verification,
+          revoked: false,
+        },
+        data: { revoked: true },
+      }),
+      this.prisma.userToken.create({
+        data: {
+          userId: user.id,
+          token: tokenHash,
+          type: TokenType.email_verification,
+          expiresAt,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+      }),
+    ]);
+
+    const appUrl = this.config.get<string>('APP_URL', 'http://localhost:3000');
+    const link = `${appUrl.replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(token)}`;
+
+    try {
+      await this.mail.emailVerificationEmail(user.email, link, user.fullname);
+    } catch (error) {
+      // Le compte et le token restent valides : l'utilisateur pourra
+      // demander un nouvel envoi depuis la page de vérification.
+      this.logger.error(
+        `Échec de l'envoi de l'email de vérification à ${user.email} : ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
   private async buildAuthResult(
     user: User,
     meta: RequestMeta,
@@ -386,6 +544,7 @@ export class AuthService {
       bio: user.bio,
       githubUrl: user.githubUrl,
       linkedinUrl: user.linkedinUrl,
+      emailVerified: user.emailVerifiedAt !== null,
       createdAt: user.createdAt,
     };
   }
